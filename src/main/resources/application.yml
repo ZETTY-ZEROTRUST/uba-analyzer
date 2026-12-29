@@ -1,0 +1,17 @@
+spring:
+  application:
+    name: zetty-uba-worker
+  main:
+    web-application-type: none
+  datasource:
+    url: ${UBA_DB_URL}
+    username: ${UBA_DB_USER}
+    password: ${UBA_DB_PASSWORD}
+  flyway:
+    enabled: true
+
+uba:
+  loki-url: ${UBA_LOKI_URL:http://localhost:3100}
+  poll-delay-ms: ${UBA_POLL_DELAY_MS:1000}
+  query-limit: ${UBA_QUERY_LIMIT:1000}
+  ingest-lag-seconds: ${UBA_INGEST_LAG_SECONDS:2}
