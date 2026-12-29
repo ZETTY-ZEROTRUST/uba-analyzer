@@ -1,0 +1,43 @@
+@startuml
+!pragma layout smetana
+!include <C4/C4_Component>
+title C3 - UBA Worker / Planned Components
+
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName Arial
+UpdateElementStyle("component", $bgColor="#1168BD", $borderColor="#1168BD", $fontColor="#FFFFFF")
+UpdateElementStyle("external_container", $bgColor="#999999", $borderColor="#888888", $fontColor="#FFFFFF")
+UpdateElementStyle("external_container_db", $bgColor="#999999", $borderColor="#888888", $fontColor="#FFFFFF")
+AddElementTag("planned", $bgColor="#999999", $borderColor="#888888", $fontColor="#FFFFFF")
+AddRelTag("planned", $lineColor="#888888", $textColor="#666666", $lineStyle=DashedLine())
+
+Container_Ext(loki, "Loki", "LogQL HTTP / WebSocket", "security stream")
+ContainerDb_Ext(uba_db, "UBA PostgreSQL", "PostgreSQL", "Four analysis tables")
+Container_Ext(model, "Cloud model API", "HTTPS", "Provider not selected")
+Container_Ext(backend, "ZETTY Backend", "Spring Boot", "Later verdict receiver")
+
+Container_Boundary(worker_boundary, "UBA Worker - Java 21 / Spring Boot") {
+    Component(loki_client, "Loki Security Log Client", "Java HTTP client", "Partial query_range implementation; tail and reconciliation planned")
+    Component(normalizer, "Event Normalizer", "Java", "Validate fields; deduplicate eventId; correlate request_id", $tags="planned")
+    Component(aggregator, "Session Window Aggregator", "Java", "Group by auditSessionKey; seal fixed windows and bounded features", $tags="planned")
+    Component(job_store, "Job Coordinator", "Spring / JDBC", "Atomically create, claim, retry, recover, and complete jobs", $tags="planned")
+    Component(model_gateway, "Model Gateway", "HTTP client", "Send minimized sealed features with bounded concurrency and timeouts", $tags="planned")
+    Component(verdict_validator, "Verdict Validator", "Java", "Validate output schema, cited evidence, and expiry", $tags="planned")
+    Component(verdict_delivery, "Verdict Delivery", "Integration contract", "Report valid finding to Backend; later integration", $tags="planned")
+}
+
+Rel(loki_client, loki, "Reads bounded log ranges", "query_range partial; tail planned")
+Rel(loki_client, normalizer, "Passes received security events", "planned", $tags="planned")
+Rel(normalizer, aggregator, "Passes valid, deduplicated events", "planned", $tags="planned")
+Rel(aggregator, job_store, "Creates sealed session-window input", "planned", $tags="planned")
+Rel(job_store, uba_db, "Stores current state, detail, and post-transition history", "JDBC; planned", $tags="planned")
+Rel(job_store, model_gateway, "Supplies claimed job and sealed features", "planned", $tags="planned")
+Rel(model_gateway, model, "Requests assessment", "HTTPS; planned", $tags="planned")
+Rel(model_gateway, verdict_validator, "Passes model response", "planned", $tags="planned")
+Rel(verdict_validator, job_store, "Commits only valid current-attempt results", "planned", $tags="planned")
+Rel(verdict_validator, verdict_delivery, "Passes valid findings", "planned", $tags="planned")
+Rel(verdict_delivery, backend, "Requests later session restriction", "Contract planned", $tags="planned")
+
+SHOW_LEGEND()
+@enduml
