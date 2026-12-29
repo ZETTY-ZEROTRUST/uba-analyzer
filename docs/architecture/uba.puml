@@ -1,0 +1,81 @@
+@startuml
+hide circle
+hide methods
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam classAttributeIconSize 0
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam dpi 112
+skinparam nodesep 52
+skinparam ranksep 60
+skinparam classBackgroundColor white
+skinparam classHeaderBackgroundColor #E1EEFF
+skinparam classBorderColor #4995FF
+skinparam classFontColor #18212B
+skinparam classAttributeFontColor #18212B
+skinparam ArrowColor #888888
+skinparam ArrowFontColor #27384A
+skinparam titleFontColor #102F50
+skinparam titleFontSize 22
+skinparam padding 6
+skinparam roundCorner 0
+title 02   ·   ZETTY UBA PostgreSQL   /   Asynchronous Analysis Worker
+entity "[C]  analysis_jobs   ·   Current Analysis State" as j {
+<#FFFFFF,#4995FF>|= Type |= Column |= Key |= Description |
+| uuid | job_id | PK | Analysis job |
+|<#F6FAFF> uuid | audit_session_key | UK1 | Login-scoped analysis key |
+| timestamptz | window_start | UK1 | Window start, inclusive |
+|<#F6FAFF> timestamptz | window_end | UK1 | Window end, exclusive |
+| varchar(30) | status |   | Job status |
+|<#F6FAFF> varchar(30) | verdict ? |   | Final verdict |
+| timestamptz | next_attempt_at ? |   | Next eligible claim time |
+|<#F6FAFF> timestamptz | valid_until ? |   | Verdict expiry |
+| timestamptz | lease_expires_at ? |   | Claim lease expiry |
+|<#F6FAFF> uuid | active_attempt_id ? | LK | Active model call |
+| timestamptz | created_at |   | Creation time |
+|<#F6FAFF> timestamptz | updated_at |   | Last update |
+}
+entity "[D]  analysis_inputs   ·   Analysis Inputs" as i {
+<#FFFFFF,#4995FF>|= Type |= Column |= Key |= Description |
+| uuid | job_id | PK, FK | Analysis job |
+|<#F6FAFF> uuid | event_id | PK, LK | Security log eventId |
+| varchar(30) | input_role |   | CURRENT or CONTEXT |
+|<#F6FAFF> boolean | cited |   | Cited as evidence |
+}
+entity "[D]  analysis_attempts   ·   Model Call Attempts" as t {
+<#FFFFFF,#4995FF>|= Type |= Column |= Key |= Description |
+| uuid | attempt_id | PK | Call attempt ID |
+|<#F6FAFF> uuid | job_id | FK, UK2 | Analysis job |
+| integer | attempt_no | UK2 | Attempt number |
+|<#F6FAFF> varchar(30) | status |   | Attempt result |
+| varchar(100) | model_version |   | Model version |
+|<#F6FAFF> varchar(50) | prompt_version |   | Prompt version |
+| timestamptz | requested_at |   | Call start |
+|<#F6FAFF> timestamptz | responded_at ? |   | Response arrival |
+| timestamptz | finished_at ? |   | Attempt completion |
+|<#F6FAFF> integer | input_tokens ? |   | Input tokens |
+| integer | output_tokens ? |   | Output tokens |
+|<#F6FAFF> varchar(100) | error_code ? |   | Failure reason |
+}
+entity "[H]  analysis_job_history   ·   Job History" as h {
+<#FFFFFF,#4995FF>|= Type |= Column |= Key |= Description |
+| bigint | history_id | PK | History sequence ID |
+|<#F6FAFF> uuid | job_id | FK | Analysis job |
+| varchar(50) | event_type |   | Transition event |
+|<#F6FAFF> integer | schema_version |   | Snapshot version |
+| jsonb | snapshot_json |   | Post-transition state |
+|<#F6FAFF> varchar(100) | created_by |   | Processing actor |
+| timestamptz | created_at |   | Recorded time |
+|<#F6FAFF> varchar(255) | change_reason ? |   | Transition reason |
+}
+j ||--o{ i : input events
+j ||-right-o{ t : call attempts
+j |o..o| t : active attempt (same job_id)
+j ||--|{ h : initial and transition history
+legend bottom
+  PK Primary key   ·   FK Foreign key   ·   LK Logical reference   ·   ? Nullable
+  UK1 Session and observation window   ·   UK2 Job and attempt number
+  event_id logically references a Loki security event
+endlegend
+@enduml
