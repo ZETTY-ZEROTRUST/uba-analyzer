@@ -14,6 +14,7 @@ A separate **Java 21 and Spring Boot worker** for the ZETTY loan-service securit
 - [Ingestion and worker flow](docs/worker-design.md): Loki reads, windows, deduplication, cloud calls, recovery, and measurement.
 - [Four-table UBA PostgreSQL design](docs/uba-database.md): current state, details, history, and transitions.
 - [Four scenarios and normal controls](docs/scenarios.md): observable signals and present limits.
+- [Rendered C4 architecture](docs/architecture/README.md): system context, containers, and worker components.
 - [Repository agent instructions](AGENTS.md): Backend conventions adapted to this worker.
 
 The Backend owns business APIs and security-log production. This repository owns ingestion, aggregation, and analysis jobs. The local infrastructure source of truth is `zero-trust-architecture/zero-trust-architecture/compose/`.
