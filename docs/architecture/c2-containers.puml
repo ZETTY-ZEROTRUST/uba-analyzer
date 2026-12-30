@@ -1,38 +1,36 @@
 @startuml
 !pragma layout smetana
 !include <C4/C4_Container>
-title C2 - ZETTY UBA Analyzer / Containers and Data Flow
-
+title C2 - UBA Analyzer / Target Containers
 skinparam backgroundColor #FFFFFF
 skinparam shadowing false
 skinparam defaultFontName Arial
-UpdateElementStyle("person", $bgColor="#08427B", $borderColor="#08427B", $fontColor="#FFFFFF")
-UpdateElementStyle("container", $bgColor="#1168BD", $borderColor="#1168BD", $fontColor="#FFFFFF")
-UpdateElementStyle("container_db", $bgColor="#1168BD", $borderColor="#1168BD", $fontColor="#FFFFFF")
-UpdateElementStyle("external_system", $bgColor="#999999", $borderColor="#888888", $fontColor="#FFFFFF")
-AddElementTag("planned", $bgColor="#999999", $borderColor="#888888", $fontColor="#FFFFFF")
-AddRelTag("planned", $lineColor="#888888", $textColor="#666666", $lineStyle=DashedLine())
+skinparam ArrowColor #666666
+UpdateElementStyle("person", $bgColor="#08427B", $fontColor="#FFFFFF")
+UpdateElementStyle("system", $bgColor="#1168BD", $fontColor="#FFFFFF")
+UpdateElementStyle("container", $bgColor="#1168BD", $fontColor="#FFFFFF")
+UpdateElementStyle("container_db", $bgColor="#1168BD", $fontColor="#FFFFFF")
+UpdateElementStyle("component", $bgColor="#1168BD", $fontColor="#FFFFFF")
 
-System_Ext(backend, "ZETTY Backend", "Spring Boot API, Redis sessions, and business PostgreSQL")
-System_Ext(alloy, "Alloy", "Reads Backend security JSON log file")
-System_Ext(loki, "Loki", "Searchable security stream")
-System_Ext(grafana, "Grafana", "Security-log exploration")
-System_Ext(model, "Cloud model API", "Provider and model to be selected")
-Person(reviewer, "Security reviewer", "Explores observed activity")
-
-System_Boundary(uba_boundary, "ZETTY UBA Analyzer") {
-    Container(worker, "UBA Worker", "Java 21 / Spring Boot", "Ingests Loki events; target: session windows, durable jobs, and cloud calls. Only bootstrap and partial query_range client exist.")
-    ContainerDb(uba_db, "UBA PostgreSQL", "PostgreSQL 17; planned", "analysis_jobs, analysis_inputs, analysis_attempts, analysis_job_history", $tags="planned")
+Person(operator, "Security reviewer", "Reviews findings")
+Container_Ext(backend, "Backend", "Spring Boot", "INFO authentication and data-access logs")
+Container_Ext(nginx, "Nginx", "Reverse proxy", "Access logs linked by request_id")
+Container_Ext(alloy, "Alloy", "Log collector", "Reads source and detection log files")
+Container_Ext(loki, "Loki", "Log store", "security, access and detection streams")
+Container_Ext(grafana, "Grafana", "UI and Alerting", "Queries Loki; evaluates detection alerts")
+System_Ext(llm, "Cloud model API", "Provider not selected")
+System_Boundary(uba, "UBA Analyzer") {
+Container(worker, "UBA Worker", "Java 21 / Spring Boot; non-web", "Target pipeline and asynchronous analysis; partial extractor exists")
+ContainerDb(db, "UBA PostgreSQL", "PostgreSQL / JPA", "Jobs, inputs, attempts and history; manual SQL")
 }
+Rel(alloy, backend, "Reads INFO activity file", "File")
+Rel(alloy, nginx, "Reads access file", "File")
+Rel(alloy, worker, "Reads WARN detection file", "File; planned")
+Rel(alloy, loki, "Pushes distinct log streams", "HTTP")
+Rel(worker, loki, "Reads only Backend security and Nginx access", "query_range / tail")
+Rel(worker, db, "Creates, claims and completes jobs", "JPA; planned")
+Rel(worker, llm, "Sends sealed features; receives verdict", "HTTPS; planned")
+Rel(grafana, loki, "Queries detection events and evaluates alerts", "HTTP")
+Rel(operator, grafana, "Reviews logs and alerts", "Browser")
 
-Rel(alloy, backend, "Reads zetty-security.log", "File")
-Rel(alloy, loki, "Pushes security stream", "HTTP")
-Rel(reviewer, grafana, "Explores logs", "Browser")
-Rel(grafana, loki, "Queries log streams", "HTTP")
-Rel(worker, loki, "Reads bounded security windows", "query_range partial; WebSocket tail planned")
-Rel(worker, uba_db, "Commits jobs, inputs, attempts, and history", "JDBC / transactions; planned", $tags="planned")
-Rel(worker, model, "Sends minimized feature snapshot and receives verdict", "HTTPS; planned", $tags="planned")
-Rel(worker, backend, "Sends validated verdict for later protected requests", "Contract not yet implemented", $tags="planned")
-
-SHOW_LEGEND()
 @enduml

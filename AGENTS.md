@@ -4,7 +4,7 @@ This repository owns a separate Java 21 / Spring Boot UBA worker. Read this file
 
 ## Repository boundary
 
-- Backend owns browser sessions, authorization, loan data, and security-log production. This worker consumes the `security` stream from Loki and owns only its UBA PostgreSQL database. Do not query or modify the Backend business database or Redis sessions.
+- Backend owns browser sessions, authorization, loan data, and security-log production. This worker consumes Backend `security` and Nginx `access` streams from Loki and owns only its UBA PostgreSQL database. Do not query or modify the Backend business database or Redis sessions.
 - Alloy ships Backend JSON log lines to Loki. Grafana is an exploration UI, not an ingestion API or decision engine.
 - `eventId` identifies one security event; `request_id` connects events from one HTTP request; `auditSessionKey` groups one login session. None is a browser credential or proof of malicious intent. Do not combine events with a null session key into one synthetic session.
 - Count only `HTTP_ACCESS` as HTTP requests. Link `LOGIN`, `ACCESS_DENIED`, and other security events by request ID as context. Do not count the Nginx and Spring lines for one request twice.
@@ -26,3 +26,7 @@ This repository owns a separate Java 21 / Spring Boot UBA worker. Read this file
 - A logged HTTP 200 is a server response observation, not proof of what a client received or exfiltrated. Keep normal controls and evaluation labels separate from model input.
 
 Role-specific instructions are in `.codex/agents/`. Shared design is in `.agents/references/system-design.md`. This repository intentionally does not maintain a duplicate `.agents/skills/` instruction set.
+
+## Current persistence and alerting decisions
+
+Use Spring Data JPA with explicit entities and four repositories, following docs/project-structure.md. SQL is managed manually; do not enable automatic schema mutation. The Worker emits WARN detection events after committed suspicious results. Alloy, Loki and Grafana handle collection and alerting. No Backend verdict API is included in this milestone. Preserve the detailed transaction, privacy, recovery and test rules in .agents/references/system-design.md.

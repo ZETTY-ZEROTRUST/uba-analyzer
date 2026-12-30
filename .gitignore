@@ -4,3 +4,9 @@ build/
 *.iml
 .env
 *.log
+
+# Gradle user home files created at the repository root
+/caches/
+/daemon/
+/native/
+/wrapper/

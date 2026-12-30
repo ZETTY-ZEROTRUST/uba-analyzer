@@ -1,4 +1,4 @@
-package com.zeti.uba.loki;
+package com.zeti.uba.model.dto;
 
 import java.time.Instant;
 import java.util.UUID;

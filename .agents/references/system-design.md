@@ -51,11 +51,19 @@ Store current state in `analysis_jobs` rather than calculating it from history. 
 
 `PENDING → PROCESSING → COMPLETED` is the successful path; failures go through `RETRY_WAIT` or `FAILED`. Only PROCESSING has an active attempt pointer and lease expiry. Claim a job in a short transaction, then call the model without a database lock. Complete only when the same job and current attempt remain active and the lease is valid. Expired claims are recovered; a late response from an older attempt cannot change the job. A timeout does not prove that a provider stopped processing or billing. `SKIP LOCKED` alone is not exactly-once external delivery.
 
-## 6. Cloud verdict and later enforcement
+## 6. Cloud verdict and detection logging
 
 The payload is a bounded snapshot of role, time-bucketed request counts, denial ratio, resource-count diversity, and intervals. Internal IDs stay local; evidence references use job-local input ordinals. Store a model and prompt version with each attempt. Validate verdict category, schema, cited input IDs, and validity period. Malformed or incomplete answers are unevaluated, not normal. Retry uses identical sealed features and versions.
 
-UBA may eventually notify Backend of a valid finding, but Backend owns the decision to restrict the matching session on a later protected request. Confirm whether the response arrived, whether Backend applied it, how long that took, and whether other normal sessions remained usable. Already returned responses cannot be revoked.
+After a committed SUSPICIOUS result, AnalysisWorker emits WARN ANOMALY_DETECTED to its dedicated detection file. Alloy ships service=zetty-uba, stream=detection to Loki. Grafana evaluates alerts using Loki. Do not create a Backend verdict receiver or Grafana PostgreSQL datasource for this milestone. Exclude detection logs from input selectors. The commit-to-log crash gap remains an explicit limitation; logging is not acknowledged durable publication.
+
+### JPA and package conventions
+
+Follow docs/project-structure.md and docs/worker-design.md. model/entity contains AnalysisJob, AnalysisInput, AnalysisAttempt and AnalysisJobHistory; model/dto contains transport and aggregation records. Four JpaRepository interfaces provide persistence. Use explicit Entity/Table/Id/Column mappings, protected no-arg constructors and explicit behavior methods consistent with Backend. The Worker remains a single module.
+
+Use generated UUID IDs for jobs and attempts, EmbeddedId for input references and IDENTITY for history. Do not preassign generated IDs or assume cascade behavior. Start with scalar job references and explicit child saves in the same transaction. Use Hibernate JSON mapping for history snapshots. DDL stays manual with ddl-auto=validate when JPA is enabled; schema validation does not replace constraint tests.
+
+Native SKIP LOCKED is permitted for PostgreSQL claims. Flush a new attempt before setting the active pointer to satisfy its immediate composite FK. Lock/check active attempt and lease on completion. No HTTP calls inside database transactions. Never hide optimistic/pessimistic concurrency requirements behind save(). No Entity implementation or database execution is implied by documentation edits.
 
 ## 7. Measurement and validation
 

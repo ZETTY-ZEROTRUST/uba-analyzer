@@ -1,4 +1,6 @@
-package com.zeti.uba.loki;
+package com.zeti.uba.pipeline.security;
+
+import com.zeti.uba.model.dto.SecurityEvent;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -15,14 +17,14 @@ import java.util.Map;
 import java.util.UUID;
 
 @Component
-public class LokiSecurityLogClient {
+public class LokiLogExtractor {
     private static final String QUERY = "{stream=\"security\"} | json | __error__=\"\"";
 
     private final RestClient client;
     private final ObjectMapper mapper;
     private final int limit;
 
-    public LokiSecurityLogClient(RestClient.Builder builder, ObjectMapper mapper,
+    public LokiLogExtractor(RestClient.Builder builder, ObjectMapper mapper,
                                  @Value("${uba.loki-url}") String lokiUrl,
                                  @Value("${uba.query-limit}") int limit) {
         if (limit < 1 || limit > 5000) {
