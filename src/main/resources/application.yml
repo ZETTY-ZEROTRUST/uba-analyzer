@@ -17,6 +17,10 @@ spring:
 
 uba:
   loki-url: ${UBA_LOKI_URL:http://localhost:3100}
-  poll-delay-ms: ${UBA_POLL_DELAY_MS:1000}
-  query-limit: ${UBA_QUERY_LIMIT:1000}
-  ingest-lag-seconds: ${UBA_INGEST_LAG_SECONDS:2}
+  collector-tick-ms: ${UBA_COLLECTOR_TICK_MS:200}
+  reconnect-delay-ms: ${UBA_RECONNECT_DELAY_MS:3000}
+  jev:
+    enabled: ${UBA_JEV_ENABLED:false}
+    api-key: ${TYPESAFE_API_KEY:}
+    model: ${UBA_JEV_MODEL:jev-latest}
+    parallelism: ${UBA_JEV_PARALLELISM:3}
