@@ -70,6 +70,53 @@ public class AnalysisJob {
         this.updatedAt = now;
     }
 
+    public void claim(Instant now, Instant leaseUntil) {
+        if (status != Status.PENDING && (status != Status.RETRY_WAIT || retryAt.isAfter(now))) {
+            throw new IllegalStateException("Analysis job is not ready");
+        }
+        status = Status.PROCESSING;
+        attemptCount++;
+        retryAt = null;
+        leaseExpiresAt = leaseUntil;
+        updatedAt = now;
+    }
+
+    public boolean isCurrentAttempt(int attempt, Instant now) {
+        return status == Status.PROCESSING && attemptCount == attempt && leaseExpiresAt.isAfter(now);
+    }
+
+    public void complete(String result, Instant now) {
+        requireProcessing();
+        verdict = Objects.requireNonNull(result, "verdict");
+        finish(Status.COMPLETED, now);
+    }
+
+    public void retryAt(Instant nextAttempt, Instant now) {
+        requireProcessing();
+        status = Status.RETRY_WAIT;
+        retryAt = Objects.requireNonNull(nextAttempt, "nextAttempt");
+        leaseExpiresAt = null;
+        updatedAt = now;
+    }
+
+    public void fail(Instant now) {
+        requireProcessing();
+        finish(Status.FAILED, now);
+    }
+
+    private void requireProcessing() {
+        if (status != Status.PROCESSING) {
+            throw new IllegalStateException("Analysis job is not processing");
+        }
+    }
+
+    private void finish(Status terminalStatus, Instant now) {
+        status = terminalStatus;
+        leaseExpiresAt = null;
+        finishedAt = now;
+        updatedAt = now;
+    }
+
     public UUID getJobId() {
         return jobId;
     }
