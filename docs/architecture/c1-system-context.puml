@@ -1,30 +1,25 @@
 @startuml
 !pragma layout smetana
 !include <C4/C4_Context>
-LAYOUT_LEFT_RIGHT()
-title C1 - ZETTY UBA Analyzer / System Context
-
+title C1 - UBA Analyzer / Target System Context
 skinparam backgroundColor #FFFFFF
 skinparam shadowing false
 skinparam defaultFontName Arial
 skinparam ArrowColor #666666
-skinparam ArrowFontColor #36495A
-UpdateElementStyle("person", $bgColor="#08427B", $borderColor="#08427B", $fontColor="#FFFFFF")
-UpdateElementStyle("system", $bgColor="#1168BD", $borderColor="#1168BD", $fontColor="#FFFFFF")
-UpdateElementStyle("external_system", $bgColor="#999999", $borderColor="#888888", $fontColor="#FFFFFF")
-AddRelTag("planned", $lineColor="#888888", $textColor="#666666", $lineStyle=DashedLine())
+UpdateElementStyle("person", $bgColor="#08427B", $fontColor="#FFFFFF")
+UpdateElementStyle("system", $bgColor="#1168BD", $fontColor="#FFFFFF")
+UpdateElementStyle("container", $bgColor="#1168BD", $fontColor="#FFFFFF")
+UpdateElementStyle("container_db", $bgColor="#1168BD", $fontColor="#FFFFFF")
+UpdateElementStyle("component", $bgColor="#1168BD", $fontColor="#FFFFFF")
 
-Person(reviewer, "Security reviewer", "Examines security activity and analysis outcomes")
-System(uba, "ZETTY UBA Analyzer", "Separate Java worker that analyzes login-session behavior; target architecture")
-System_Ext(backend, "ZETTY Backend", "Authenticates and authorizes users; produces structured security events")
-System_Ext(observability, "Alloy / Loki / Grafana", "Collects security logs, stores searchable streams, and supports review")
-System_Ext(model, "Cloud model API", "Evaluates bounded behavioral features; provider not yet selected")
+Person(operator, "Security reviewer", "Reviews observations and findings")
+System(uba, "UBA Analyzer", "Collects session activity, assesses behavior and emits detection events")
+System_Ext(source, "ZETTY loan service", "Backend INFO activity and Nginx access logs")
+System_Ext(obs, "Observability platform", "Alloy, Loki and Grafana; collection, queries and alerts")
+System_Ext(llm, "Cloud decision model", "Provider not selected")
+Rel(source, obs, "Supplies activity logs", "JSON files")
+Rel(uba, obs, "Reads activity; supplies WARN detection logs", "Loki HTTP / WebSocket; Alloy file collection")
+Rel(uba, llm, "Requests assessment using minimized features", "HTTPS")
+Rel(operator, obs, "Reviews logs and alerts", "Grafana UI")
 
-Rel(backend, observability, "Produces security events collected by Alloy", "JSON log file / Loki push")
-Rel(uba, observability, "Reads security events; writes no raw log data", "Loki query_range; tail planned")
-Rel(reviewer, observability, "Reviews logs and correlation", "Grafana")
-Rel(uba, model, "Requests behavioral assessment", "HTTPS; planned", $tags="planned")
-Rel(uba, backend, "Delivers validated session verdict for later enforcement", "Integration planned", $tags="planned")
-
-SHOW_LEGEND()
 @enduml

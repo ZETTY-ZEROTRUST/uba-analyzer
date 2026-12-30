@@ -18,3 +18,15 @@ Example: session S1 produces protected-information view events E2 and E3. Create
 The history `snapshot_json` contains the then-current job state, input references, attempt state, and minimized aggregate features. It excludes email, authentication cookies, raw protected fields, and loan amounts. After Loki raw logs expire, only retained aggregates and evidence references remain explainable.
 
 The [PlantUML ERD](architecture/uba.puml) retains the Backend drawing's roles, colors, and logical relationships. The `event_id` logical reference now points to a **Loki security event**, rather than an Elasticsearch record.
+
+## Manual schema management
+
+Apply [db/ddl/schema.sql](../db/ddl/schema.sql) once in an empty, dedicated UBA PostgreSQL database using pgAdmin or psql. The worker does not initialize the database on startup. Do not run this script against the Backend database. Keep the baseline current for fresh installations and apply numbered SQL changes in order to existing installations. Record the applied filenames in the deployment notes.
+
+The baseline follows the four-table ERD. Insert the attempt before setting the active pointer, within the same transaction. Append history on every transition. Only one pending, processing or retrying job is allowed per session. Defer additional input to the next window while a sealed job is active.
+
+## JPA mapping plan
+
+AnalysisJob maps analysis_jobs with UUID generation; AnalysisAttempt maps analysis_attempts with UUID generation. AnalysisInput uses an EmbeddedId of jobId and eventId with equals/hashCode. AnalysisJobHistory uses IDENTITY and Hibernate JSON mapping for snapshot_json. Four JpaRepository interfaces manage the four entities. No cascades are assumed. Save all records for a transition in one service-level transaction.
+
+Existing SQL constraints remain authoritative. Inserting a PROCESSING attempt must be flushed before updating its job active pointer. The reverse transitions must clear the pointer and lease consistently. Native SKIP LOCKED claims and guarded result completion are required even with JPA. The current SQL and live database are unchanged.

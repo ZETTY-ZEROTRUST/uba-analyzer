@@ -1,36 +1,41 @@
-# Loki ingestion and asynchronous UBA worker
+# Loki ingestion and asynchronous UBA Worker
 
-This design adapts the separate Java worker, four-table UBA database, session analysis, asynchronous cloud call, retry, and measurement decisions in `backend/docs/monitoring-design.md` to the current Alloy/Loki runtime. That document's Filebeat, Elasticsearch, and Python material is historical. See the [README](../README.md) for actual implementation status.
+## Status and boundaries
 
-## Ingestion boundary
+Target architecture for Java 21 / Spring Boot. Only bootstrap, SecurityEvent and a partial range-query extractor currently exist. Tail, reconciliation, aggregation, persistence, model calls and detection logging remain to implement. See project-structure.md for package ownership.
 
-The flow is `Backend → zetty-security.log → Alloy → Loki → UBA Worker`. Loki `/loki/api/v1/tail` supplies a WebSocket stream for timely observation. `/loki/api/v1/query_range` supplies startup lookback, reconnect recovery, and periodic reconciliation. The [official Loki HTTP API documentation](https://grafana.com/docs/loki/latest/reference/loki-http-api/) describes the tail endpoint's initial historical data as best effort, so tailing alone cannot prove lossless collection. Deduplicate overlapping reads by `eventId`. Record a gap beyond Loki retention as unrecoverable.
+Backend records authentication and protected-data access as INFO business events. Nginx records access. Alloy ships both to Loki. UBA owns model assessment and emits WARN detection events. Operational errors retain their appropriate levels. No verdict callback to Backend is part of this milestone, and UBA has no Backend DB or Redis access.
 
-Read only `stream="security"` for behavioral inputs and validate JSON fields, timestamps, and UUIDs. A query hitting `limit` or a tail response reporting `dropped_entries` is incomplete; trigger reconciliation and operational visibility. Keep occurrence time, Loki index time, and collection time distinct. Split high-volume intervals into bounded time ranges. Never send the full raw log batch to a model.
+## Extraction and transformation
 
-## Creating analysis jobs
+Target selectors are `{service="zetty-backend",stream="security"}` and `{service="zetty-nginx",stream="access"}`. Validate these labels against deployment. Never ingest `{service="zetty-uba",stream="detection"}` into analysis.
 
-Initial experiment assumptions: collect and reconcile near one-second intervals; merge new input for a **fixed five seconds** after first collection; use five minutes of prior context; allow at most three concurrent model calls; use a 15-second call timeout, a 30-second claim lease, and one initial call plus at most two retries. These are test parameters, not measured service levels or attack thresholds.
+LokiLogExtractor will use WebSocket /loki/api/v1/tail for timely collection and /loki/api/v1/query_range for startup, reconnect and periodic reconciliation. Inspect dropped_entries, parse failures and saturated limits; split ranges and report incomplete coverage. Keep event time, Loki time and collection time distinct. Retention expiry limits recovery.
 
-1. Events without `auditSessionKey` remain unauthenticated observations. Never group them under one invented session. A successful login event introduces a key for later requests.
-2. Count only `HTTP_ACCESS` as requests. Events with the same `request_id` explain outcome or reason; `eventId` identifies individual log records.
-3. For a newly observed session, commit one `PENDING` job, the first `analysis_inputs` row, and the initial `analysis_job_history` row atomically. Fix `window_end = first_collection_time + 5 seconds` and `window_start = first_collection_time - 5 minutes`. Later arrivals do not extend the deadline. Permit one open job per session.
-4. At the deadline, seal `CURRENT` input and earlier `CONTEXT`. Calculate time-bucketed counts, route counts, denial ratio, distinct pseudonymous-target **counts**, and intervals. Freeze inputs and features before the first model call. A retry uses the same job, payload, model version, and prompt version. Put late arrivals into a later eligible window or count them as late.
-5. Features describe observations; code does not assign a handwritten risk score or suspicion threshold. The cloud model may return a supported suspicious or normal interpretation, or insufficient evidence. Validate schema, cited inputs, and validity period. Failed or missing output stays unevaluated.
+SessionActivityTransformer joins Nginx and Spring by request_id, groups authenticated events by auditSessionKey, and deduplicates Spring eventId across delivery paths. Reject conflicting events. Count HTTP_ACCESS once; internal LOGIN and denial events add context. Null session keys remain separate unauthenticated context. 404 does not establish ownership, and 200 does not prove disclosure. Docker peer_ip or a supplied header is not verified source IP.
 
-## Claiming and calling the provider
+Compute bounded counts, route distribution, denial ratios, target diversity counts and timing. Do not assign handwritten risk scores. Keep raw identifiers, credentials, financial data, evaluation labels and scenario names out of cloud inputs.
 
-Select `PENDING` and `RETRY_WAIT` jobs in `next_attempt_at, job_id` order. Claim with `FOR UPDATE SKIP LOCKED` in a short PostgreSQL transaction. Commit the PROCESSING attempt row, active attempt pointer, lease, and history before the HTTP call. Hold no database lock while waiting for the provider.
+## Durable jobs and external calls
 
-Before applying a reply, recheck job ID, active attempt ID, PROCESSING status, and an unexpired lease. A late reply from an older attempt cannot overwrite the current result. A timeout does not guarantee that the provider stopped processing or billing. Within the retry budget, schedule example waits of five and ten seconds; recover expired leases after restart. A partial unique index allows only one PROCESSING attempt per job. `SKIP LOCKED` alone does not guarantee exactly-once external calls.
+SecurityPipelineRunner uses AnalysisJobRepository to atomically create a job, inputs and initial history. Initial experimental settings are a fixed five-second merge window, five minutes of context, three concurrent calls, 15-second call timeout, 30-second lease, and up to two retries. These values need measurement.
 
-UBA does not modify the Backend business database or Redis. Whether a verdict reaches Backend and blocks a **later** protected request is a separate integration test. A response already returned to a client cannot be withdrawn.
+Seal inputs and features before the first call. Preserve the same minimized payload and versions on retries. Existing four-table DDL needs verification of how the sealed payload is persisted and reconstructed before execution is implemented; event references alone do not preserve features after Loki retention expires.
 
-## Cost, latency, and detection measurements
+UbaScheduler triggers bounded dispatch and recovery. AnalysisWorker claims a job using a short transaction and SKIP LOCKED, creates its active attempt and commits. DecisionModelClient calls the cloud outside the transaction. Completion checks active attempt, status and lease in a new short transaction and saves the verdict, attempt and post-transition history together. Late responses cannot overwrite newer attempts. Timeouts and malformed responses remain unevaluated. Provider and model are not selected.
 
-- **Cost:** distinguish newly ingested events, created jobs, actual model calls, and retries. Save known input/output tokens per attempt and count unknown usage separately.
-- **Latency:** measure Backend HTTP time, Loki indexing delay, queue wait, model response time, and final verdict time separately; report p50/p95 and timeout rates.
-- **Detection:** keep synthetic ground truth outside the worker. Compare precision, recall, false-positive rate, and unevaluated rate against matched normal controls with similar routes, volume, and denials.
-- **Enforcement:** only after Backend integration, measure time from first suspicious action to later access rejection, successful protected requests in that interval, and preservation of unrelated normal sessions.
+The four tables remain analysis_jobs (current), analysis_inputs and analysis_attempts (detail), analysis_job_history (history). SQL is manually managed. This is a durable database job queue informed by outbox principles; external calls are not exactly once.
 
-The fourth IP-change scenario remains unevaluated while the original client IP is unavailable. Do not place cookies, tokens, email addresses, original application IDs, financial or protected values, or scenario answers in model prompts or operational logs.
+## Detection output and alerting
+
+After a committed SUSPICIOUS result, AnalysisWorker will emit structured WARN with eventType=ANOMALY_DETECTED, jobId, attemptId, verdict and detection time. Use a named logger with additivity=false and a dedicated zetty-detection.log appender. Keep high-cardinality IDs in JSON fields, not Loki labels. No new AlertNotifier class is required.
+
+Alloy ships detection logs with service=zetty-uba and stream=detection. Grafana Alerting queries Loki for ANOMALY_DETECTED / SUSPICIOUS. Alerts have collection and evaluation delay; continuous firing does not guarantee a notification per job. No Grafana PostgreSQL datasource or Backend forwarding endpoint is required.
+
+A crash after database commit but before log output can lose an alert event. This milestone accepts that delivery limitation. Reliable publication would require durable publication state and retries, with job-level deduplication. Log output is not acknowledgement from Loki.
+
+## Validation
+
+Test duplicate ingestion, null sessions, joins, late events and incomplete windows; transactional rollback, concurrent claims, lease expiry and stale completion; model timeouts, malformed output and bounded concurrency; and committed detection logs through Alloy/Loki/Grafana. Measure ingestion delay, queue delay, model latency, alert delay and known token costs separately. Evaluate precision, recall and unevaluated rate with independent synthetic ground truth. Mocks do not establish real-model accuracy.
+
+References: https://grafana.com/docs/loki/latest/reference/loki-http-api/ and https://docs.spring.io/spring-boot/how-to/application.html
