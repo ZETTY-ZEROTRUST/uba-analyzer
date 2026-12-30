@@ -7,8 +7,13 @@ spring:
     url: ${UBA_DB_URL}
     username: ${UBA_DB_USER}
     password: ${UBA_DB_PASSWORD}
-  flyway:
-    enabled: true
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  sql:
+    init:
+      mode: never
 
 uba:
   loki-url: ${UBA_LOKI_URL:http://localhost:3100}
