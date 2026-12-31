@@ -8,8 +8,9 @@ import java.util.List;
 
 @Component
 public class LokiMessageQueue {
-    static final int MAX_MESSAGE_CHARS = 64 * 1024;
-    private static final int MAX_FRAMES = 64;
+    // Bound queued text to about 16 Mi characters even during a burst.
+    static final int MAX_MESSAGE_CHARS = 2 * 1024 * 1024;
+    private static final int MAX_FRAMES = 8;
 
     public record Frame(String json, Instant receivedAt) {}
     public record Batch(List<Frame> frames, boolean lost, Instant drainedAt) {}
