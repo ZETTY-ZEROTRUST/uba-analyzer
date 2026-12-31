@@ -71,10 +71,18 @@ public class SecurityLogExtractor {
                     eventType,
                     textOrNull(json.path("actorRole")),
                     textOrNull(json.path("actorKey")),
+                    json.path("actorUserId").canConvertToLong()
+                            ? json.path("actorUserId").longValue() : null,
                     textOrNull(json.path("uriPattern")),
                     json.path("status").isIntegralNumber() ? json.path("status").intValue() : null,
                     textOrNull(json.path("resourceKey")),
-                    textOrNull(json.path("reason"))
+                    textOrNull(json.path("reason")),
+                    textOrNull(json.path("outcome")),
+                    textOrNull(json.path("loginKey")),
+                    textOrNull(json.path("forwardedClaimKey")),
+                    textOrNull(json.path("observedPeerKey")),
+                    textOrNull(json.path("observedPeerIp")),
+                    textOrNull(json.path("forwardedClaim"))
             );
         } catch (Exception malformed) {
             throw new IllegalStateException("Invalid structured security log", malformed);
