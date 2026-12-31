@@ -76,7 +76,7 @@ class LokiTailClient {
         @Override
         public CompletionStage<?> onText(WebSocket socket, CharSequence data, boolean last) {
             if (data.length() > LokiMessageQueue.MAX_MESSAGE_CHARS - partial.length()) {
-                return reject(socket);
+                return reject(socket, "TEXT_MESSAGE_TOO_LARGE", partial.length() + data.length());
             }
             partial.append(data);
             if (last) {
@@ -89,7 +89,7 @@ class LokiTailClient {
 
         @Override
         public CompletionStage<?> onBinary(WebSocket socket, ByteBuffer data, boolean last) {
-            return reject(socket);
+            return reject(socket, "BINARY_FRAME", data.remaining());
         }
 
         @Override
@@ -101,13 +101,13 @@ class LokiTailClient {
 
         @Override
         public void onError(WebSocket socket, Throwable error) {
-            reject(socket);
+            reject(socket, "WEBSOCKET_ERROR_" + error.getClass().getSimpleName(), 0);
         }
 
-        private CompletionStage<?> reject(WebSocket socket) {
+        private CompletionStage<?> reject(WebSocket socket, String reason, int observedChars) {
             inbox.markLoss();
             socket.abort();
-            LOG.warn("Loki tail stream interrupted");
+            LOG.warn("Loki tail stream interrupted: reason={}, observedChars={}", reason, observedChars);
             return CompletableFuture.completedFuture(null);
         }
     }
