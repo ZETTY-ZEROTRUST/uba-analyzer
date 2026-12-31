@@ -11,9 +11,9 @@ Read README.md, AGENTS.md, .agents/references/system-design.md, the owning docs,
 
 - Keep ingestion, parsing, session aggregation, job persistence, and cloud invocation as separate responsibilities. A scheduler/controller must not assemble security decisions, SQL, and prompts in one method.
 - Use a validated Backend JSON contract. `eventId` is a deduplication key, `request_id` links related facts, and `auditSessionKey` groups only authenticated sessions. Preserve null as unknown. Count only HTTP_ACCESS; do not treat a denial event or Nginx access line as an additional request.
-- For Loki, bound time spans and result counts. Inspect `dropped_entries`, disconnects, parse failures and result limits. Reconcile tail with query_range; reject incomplete ranges instead of advancing a cursor as if they were complete. Use a stable event ID and time ordering to reconcile overlaps.
+- For Loki, preserve bounded WebSocket messages and queue limits. Inspect `dropped_entries`, disconnects and parse failures. Propagate loss to the window coordinator. Historical reconciliation is a separate feature.
 - Build immutable, size-bounded behavioral features. Internal IDs and raw logs stay local. The cloud payload must exclude cookies, bearer/API keys, emails, loan or protected data, actorKey, auditSessionKey, resourceKey, and scenario labels. Do not infer client IP from Docker peer_ip.
-- Keep the four-table PostgreSQL design: current job, input details, attempt details, history. State changes and post-change snapshots belong in one transaction. Validate uniqueness and FKs in the database. Do not rely on Java checks alone for concurrent duplicate prevention.
+- Keep the three-table PostgreSQL design: current job, event references, and transition history. Track the active attempt through job state and the attempt counter. Commit each state change with its post-transition history and verify duplicate prevention against the database constraints.
 - Claim in a short transaction. Perform external HTTP after commit. Apply a result only if job/status/active attempt/lease still match. Retries reuse sealed input and versions. A timeout or malformed response becomes a retry or unevaluated state, not NORMAL. Do not assert exactly-once provider billing.
 - Use injected UTC Clock for time-sensitive behavior and typed configuration for interval/limit/timeout. Bound thread/queue sizes and HTTP connect/read deadlines. Avoid logging raw exception request bodies or secrets.
 
@@ -27,7 +27,7 @@ Read README.md, AGENTS.md, .agents/references/system-design.md, the owning docs,
 
 ## Anti-patterns
 
-Do not restore the deleted Python/Elasticsearch/score/Slack code. Do not put raw event JSON or personally identifiable data in a JSONB history snapshot. Do not choose the former Claude provider by inheritance. Do not use an in-memory queue as the only durable record of analysis work. Do not hold `FOR UPDATE` locks across a model call. Do not swallow a PostgreSQL conflict or Loki limit as a successful analysis. Do not weaken a test to conceal a production defect.
+Keep raw events and original identity data out of model requests and transition history. Use the saved job as the durable analysis record. Release database locks before calling Jev. Surface PostgreSQL conflicts and Loki limits as processing problems. Preserve tests that demonstrate a production defect.
 
 ## Report format
 

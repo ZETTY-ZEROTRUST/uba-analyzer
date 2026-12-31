@@ -4,18 +4,18 @@ This repository owns a separate Java 21 / Spring Boot UBA worker. Read this file
 
 ## Repository boundary
 
-- Backend owns browser sessions, authorization, loan data, and security-log production. This worker consumes the Backend `security` stream from Loki and can be extended to correlate Nginx access and owns only its UBA PostgreSQL database. Do not query or modify the Backend business database or Redis sessions.
+- Backend owns browser sessions, authorization, loan data, and security-log production. This worker consumes the Backend `security` stream from Loki and owns only its UBA PostgreSQL database. It receives network observations through Backend security logs. Do not query or modify the Backend business database or Redis sessions.
 - Alloy ships Backend JSON log lines to Loki. Grafana is an exploration UI, not an ingestion API or decision engine.
 - `eventId` identifies one security event; `request_id` connects events from one HTTP request; `auditSessionKey` groups one login session. None is a browser credential or proof of malicious intent. Do not combine events with a null session key into one synthetic session.
-- Count only `HTTP_ACCESS` as HTTP requests. Link `LOGIN`, `ACCESS_DENIED`, and other security events by request ID as context. Do not count the Nginx and Spring lines for one request twice.
-- The Docker-observed `peer_ip` is not the originating client address. Leave the IP-switch scenario unevaluated until a trusted proxy boundary provides a verified client address.
+- Count only `HTTP_ACCESS` as HTTP requests. `request_id` supports investigation across log lines. The worker links recent failed logins to successful sessions using `loginKey`. Do not count Nginx and Spring lines for one request twice.
+- Keep the observed peer and client-supplied forwarded claim distinct. A Docker-hop address cannot establish the original client address. A synthetic change in forwarded claims evaluates classifier behavior only.
 
 ## Ingestion, state, and model boundaries
 
 - Loki `/tail` provides live observation. The current ETL reconnects without backfill. Treat dropped entries, queue overflow and parse errors as incomplete input.
-- A job, its first input, and its initial history entry commit together. Current job state lives in `analysis_jobs`; input references live in the detail table; history records post-transition snapshots. Do not infer current state from the last history row.
-- Keep database claims and completions short. Never hold a database transaction across an external model call. Check job ID, active attempt number, status, and lease before accepting a result. Retry with the same sealed input and versions; a late earlier attempt must not overwrite a newer one.
-- Send only bounded behavioral aggregates to a cloud model: role, counts, denial ratio, distinct pseudonymous-resource **count**, and timing. Do not send raw log lines, cookies, passwords, emails, financial or protected fields, original actor/session/resource identifiers, or evaluation labels. Treat timeout, malformed output, and missing evidence as unevaluated, never normal.
+- A short-window job, its event references, and its initial history entry commit together. The daily job reads stored short-window snapshots and registers a job with initial history. Current state lives in `analysis_jobs`.
+- Keep database claims and completions short. Perform external model calls outside database transactions. Check job ID, attempt number, processing status, and lease before accepting a result. Short-window retries reuse the saved input. Daily jobs have no automatic retry.
+- Send only bounded behavioral aggregates and decision questions to the cloud model. Keep raw logs, cookies, passwords, emails, financial or protected fields, original actor/session/resource identifiers, and evaluation labels outside the request. Treat timeout and malformed output as execution failures, and represent missing evidence as unknown or insufficient.
 - The selected provider is TypeSafe Jev. Keep paid calls disabled unless explicitly configured and authorized.
 
 ## Work discipline
@@ -29,4 +29,4 @@ Role-specific instructions are in `.codex/agents/`. Shared design is in `.agents
 
 ## Current persistence and alerting decisions
 
-Use Spring Data JPA with explicit entities and three repositories, following docs/project-structure.md. SQL is managed manually; do not enable automatic schema mutation. Dedicated post-commit WARN detection events are planned. Alloy, Loki and Grafana handle collection and alerting. No Backend verdict API is included in this milestone. Preserve the detailed transaction, privacy, recovery and test rules in .agents/references/system-design.md.
+Use Spring Data JPA with explicit entities and three repositories, following docs/project-structure.md. SQL is managed manually and JPA validates the schema. The Worker writes an operational INFO after a decision commits and a dedicated WARN per suspicious session. Alloy, Loki and Grafana handle log collection and alerting. Preserve the transaction, privacy, recovery and test rules in .agents/references/system-design.md.

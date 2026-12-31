@@ -1,14 +1,14 @@
 # ZETTY UBA architecture and agent work boundary
 
-This reference adapts the Backend repository's architecture and monitoring decisions to the current UBA repository. Check `README.md` and the source tree for implementation status. The former Python / Elasticsearch / seven-factor / Slack pipeline was removed from local `develop`; historical branches are not evidence that its behavior exists in this worker.
+Use the [architecture views](../../docs/architecture/README.md) and current source as references for the Java UBA worker. Keep implementation status, observed runtime behavior and evaluation results separate.
 
 ## 1. System responsibilities
 
 1. The Backend authenticates a browser with Redis-backed server sessions, authorizes each loan request, and writes structured JSON security logs. Its authorization decisions remain effective even when UBA is unavailable.
 2. Alloy reads the Backend security-log file and sends it to Loki. The Loki label `stream="security"` selects these events. Nginx access logs have `stream="access"` and can be correlated by `request_id`, but are not another copy of Backend requests to count.
 3. This separate Java 21 Spring Boot worker reads Loki, reconstructs per-session observation windows, and persists jobs to a dedicated UBA PostgreSQL database. It has no credentials for Backend PostgreSQL or Redis.
-4. A configured cloud model evaluates a sealed, minimized feature payload. The worker validates the response and stores the model attempt and job transition. Provider, model, credential, data-handling agreement, and price must be confirmed before a real call.
-5. Backend receipt and enforcement of a UBA verdict are a later integration boundary. The worker must not directly invalidate a browser session or reinterpret a model response as an authorization grant.
+4. TypeSafe Jev evaluates the minimized behavior payload when enabled. The worker validates the response and stores the verdict and job transition. Actual paid evaluations follow the requested call budget.
+5. UBA decisions feed operational logs and suspicious-session alerts for analyst review. Backend continues to own all session and authorization decisions.
 
 ## 2. Input contract and identity
 
@@ -26,16 +26,16 @@ Backend logs deliberately exclude passwords, cookies, source emails, raw URLs an
 
 Use [package structure](../../docs/project-structure.md), [worker flow](../../docs/worker-design.md), and [database design](../../docs/uba-database.md) as the maintained implementation references. Preserve the Extract, Transform, and Load package boundaries. Keep bounded WebSocket ingestion separate from the bounded Jev executor. Reconnect without backfill in the current scope.
 
-Commit the initial job, evidence references, and history together. Keep claim and completion transactions short. Accept a result only for the current attempt number and a valid lease. Send only the sealed modelPayload to TypeSafe Jev. Daily jobs and dedicated WARN delivery remain planned.
+Commit each short-window job, evidence references, and initial history together. The daily scheduler reads stored short-window snapshots and writes at most one review job per observation date. Keep claim and completion transactions short. Accept a result only for the current attempt number and a valid lease. Send only the saved `modelPayload` and decision questions to TypeSafe Jev. The Worker emits each suspicious session's WARN after the verdict transaction commits. Watch for loss during the gap between commit and file output.
 
-## 7. Measurement and validation
+## 4. Measurement and validation
 
 - Cost: distinguish new security inputs, generated jobs, actual model calls, retries, known input/output tokens, unknown usage, and provider billing. Do not turn unknown usage into zero.
-- Latency: separately measure Backend HTTP duration, Loki indexing delay, queue wait, model response, final decision, and eventual Backend enforcement. Report p50/p95 and timeout rate with a stated cohort.
+- Latency: separately measure Backend HTTP duration, Loki indexing delay, queue wait, model response, decision storage and Grafana alert evaluation. Report p50/p95 and timeout rate with a stated cohort.
 - Detection: use a separate synthetic ground-truth table to calculate precision, recall, false positive rate, and unevaluated rate. Mocks establish code behavior, not real model quality.
-- Reliability: test the real PostgreSQL constraints and rollback, duplicate `eventId`, event conflict, tail disconnect, range truncation, restart, concurrent claim, lease expiry, retry, and stale completion. State what was not tested.
+- Reliability: test the real PostgreSQL constraints and rollback, duplicate `eventId`, tail disconnect, payload and window bounds, restart, concurrent claim, lease expiry, retry, and stale completion. State what was not tested.
 
-## 8. Agent workflow and authorization
+## 5. Agent workflow and authorization
 
 Use `.codex/agents/zetty-architect.toml` for a bounded plan, `codex-reviewer.toml` for independent read-only review, `java-spring-coder.toml` for assigned Java files, `postgres-expert.toml` for read-only SQL review, and `zetty-tester.toml` for targeted tests. Give each collaborator explicit file ownership and note that other workers may edit concurrently. Do not revert someone else's edits.
 

@@ -1,25 +1,21 @@
 @startuml
 !pragma layout smetana
 !include <C4/C4_Context>
-title C1 - UBA Analyzer / Target System Context
-skinparam backgroundColor #FFFFFF
+skinparam defaultFontName Malgun Gothic
+skinparam backgroundColor white
 skinparam shadowing false
-skinparam defaultFontName Arial
-skinparam ArrowColor #666666
-UpdateElementStyle("person", $bgColor="#08427B", $fontColor="#FFFFFF")
-UpdateElementStyle("system", $bgColor="#1168BD", $fontColor="#FFFFFF")
-UpdateElementStyle("container", $bgColor="#1168BD", $fontColor="#FFFFFF")
-UpdateElementStyle("container_db", $bgColor="#1168BD", $fontColor="#FFFFFF")
-UpdateElementStyle("component", $bgColor="#1168BD", $fontColor="#FFFFFF")
+title C1 · ZETTY UBA Analyzer 시스템 컨텍스트
+LAYOUT_TOP_DOWN()
+UpdateElementStyle("external_system", $bgColor="#576574", $fontColor="#FFFFFF")
 
-Person(operator, "Security reviewer", "Reviews observations and findings")
-System(uba, "UBA Analyzer", "Collects session activity, assesses behavior and emits detection events")
-System_Ext(source, "ZETTY loan service", "Backend INFO activity and Nginx access logs")
-System_Ext(obs, "Observability platform", "Alloy, Loki and Grafana; collection, queries and alerts")
-System_Ext(llm, "Cloud decision model", "TypeSafe Jev")
-Rel(source, obs, "Supplies activity logs", "JSON files")
-Rel(uba, obs, "Reads activity; supplies WARN detection logs", "Loki WebSocket /tail; Alloy file collection planned")
-Rel(uba, llm, "Requests assessment using minimized features", "HTTPS")
-Rel(operator, obs, "Reviews logs and alerts", "Grafana UI")
+Person(analyst, "보안 관제 담당자", "사용자 행동 이상 징후와 로그 근거 검토")
+System_Ext(backend, "ZETTY Backend", "인증과 신청서 인가, 구조화 보안 로그 생성")
+System_Ext(monitoring, "ZETTY 모니터링", "Alloy로 수집하고 Loki에 저장, Grafana에서 조회·알림")
+System(uba, "ZETTY UBA Analyzer", "세션 행동 집계, 단기·일일 분석, 판정과 이력 저장")
+System_Ext(jev, "TypeSafe Jev", "집계 입력을 읽고 검토 필요 여부를 판정하는 외부 API")
 
+Rel_D(analyst, monitoring, "Explore에서 조회하고 Alerting에서 알림 확인")
+Rel_D(backend, monitoring, "보안·운영 로그 제공", "공유 로그 파일")
+Rel_R(uba, monitoring, "보안 로그 구독, 운영·탐지 로그 제공")
+Rel_D(uba, jev, "최소 행동 집계와 판정 질문 전달", "HTTPS · 활성화 시")
 @enduml

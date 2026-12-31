@@ -1,12 +1,12 @@
-# Evaluation scenarios and observation limits
+# 평가 시나리오와 관측 한계
 
-Source of truth: the four synthetic scenarios in `attack-simulation/README.md`. Scenario IDs and ground-truth labels are evaluation data and are excluded from model input.
+ZETTY 정책금융 실습의 네 경우를 보안 로그 관측값으로 정의한다. 시나리오 이름과 평가 정답은 모델 요청에 포함하지 않는다.
 
-| Scenario | Suspicious behavior | Observable signals | Normal control and limit |
-|---|---|---|---|
-| 1 | Increased login attempts followed by concentrated application views from a successful session | `LOGIN` success/failure, then view order and spacing within the successful session | Mistyped password followed by normal login; compare own-application views. Failed attempts have no verified session key. |
-| 2 | Repeated access to another person's application | Detail requests, 404 responses, distinct `resourceKey` count, retry intervals | A stale tab or bookmark after switching accounts. A 404 alone cannot distinguish nonownership from a missing resource. |
-| 3 | Repeated ADMIN access to protected information | `actorRole=ADMIN`, protected route count, spacing, distinct pseudonymous-target count, response status | Legitimate concentrated review. HTTP 200 does not prove the amount of data received or exfiltrated. |
-| 4 | Apparent source-IP changes within one login session | Correlate Nginx and Spring entries by `request_id` | Current Docker `peer_ip` is not a verified originating client IP, so this scenario is **unevaluated**. |
+| 시나리오 | 분석에 쓰는 관측 | 정상 대조 및 해석 |
+| --- | --- | --- |
+| S1 로그인 문맥과 집중 조회 | 가명 로그인 키의 최근 실패 문맥과 성공 세션의 HTTP 접근량 | 오입력 뒤 정상 로그인, 신청서 재확인과 비교한다. 이번 프롬프트 평가에서는 집중 조회만 사용했다. |
+| S2 상세 조회의 반복 404 | 상세 404 수와 가명 대상의 종류 수 | 계정 전환 뒤 이전 탭을 연 단발성 404와 비교한다. 로그에서 소유권과 존재 여부의 원인을 구분할 수 없다. |
+| S3 ADMIN 보호정보 집중 조회 | ADMIN 역할, 보호정보 경로 접근 수와 가명 대상 수 | 합성 업무의 정상적인 심사를 대조군으로 둔다. HTTP 200으로 수신하거나 유출한 실제 정보량을 계산하지 않는다. |
+| S4 동일 세션의 주소 다양성 | Backend가 기록한 연결 상대 주소의 종류 수와 전달 주소 주장값의 종류 수 | 연결 상대가 Docker 경유 주소일 수 있다. 실제 출발지가 바뀌는 상황의 검증은 남아 있다. 프롬프트 실험은 합성 주소 주장값 집계를 사용했다. |
 
-Compare suspicious and normal flows with matched request volume, routes, and denial counts. Include fast legitimate activity and slow suspicious activity. If observations are indistinguishable, return insufficient evidence. This worker does not directly block access.
+[프롬프트 평가](prompt-sensitivity-evaluation.md)는 개발 로그에서 재구성한 의심 입력 3개·정상 대조 4개와 합성 S4 입력 1개로 수행했다. 운영 평가를 위해서는 비슷한 요청량과 오류 횟수에서 정상 및 의심 흐름을 비교하고, 제시한 관측값이 부족한 경우 판단 보류로 기록한다. 모델이 반환한 의심 판정은 관제 검토의 근거로 쓴다.

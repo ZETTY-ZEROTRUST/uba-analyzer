@@ -1,35 +1,42 @@
 @startuml
 !pragma layout smetana
 !include <C4/C4_Component>
-title C3 - UBA Worker / Target Components
-skinparam backgroundColor #FFFFFF
+skinparam defaultFontName Malgun Gothic
+skinparam backgroundColor white
 skinparam shadowing false
-skinparam defaultFontName Arial
-skinparam ArrowColor #666666
-UpdateElementStyle("person", $bgColor="#08427B", $fontColor="#FFFFFF")
-UpdateElementStyle("system", $bgColor="#1168BD", $fontColor="#FFFFFF")
-UpdateElementStyle("container", $bgColor="#1168BD", $fontColor="#FFFFFF")
-UpdateElementStyle("container_db", $bgColor="#1168BD", $fontColor="#FFFFFF")
-UpdateElementStyle("component", $bgColor="#1168BD", $fontColor="#FFFFFF")
+title C3 · UBA Worker 컴포넌트
+LAYOUT_TOP_DOWN()
+UpdateElementStyle("external_container", $bgColor="#576574", $fontColor="#FFFFFF")
+UpdateElementStyle("external_container_db", $bgColor="#576574", $fontColor="#FFFFFF")
+UpdateElementStyle("external_system", $bgColor="#576574", $fontColor="#FFFFFF")
 
-Container_Ext(loki, "Loki", "WebSocket", "Backend security stream")
-ContainerDb_Ext(db, "UBA PostgreSQL", "PostgreSQL", "Jobs, inputs, and history")
-System_Ext(llm, "TypeSafe Jev", "Cloud decision API")
+Container_Ext(loki, "Loki", "WebSocket /tail", "Backend 보안 스트림")
+ContainerDb_Ext(db, "UBA PostgreSQL", "PostgreSQL", "작업, 입력 참조, 상태 이력")
+System_Ext(jev, "TypeSafe Jev", "외부 판정 API")
+Container_Ext(alloy, "Grafana Alloy", "파일 수집기", "운영과 탐지 파일을 Loki로 전달")
 
-Container_Boundary(uba, "UBA Worker - short-window implementation") {
-Component(runner, "SecurityEtlRunner", "etl", "Coordinates extract, transform and load")
-Component(extractor, "LokiTailClient / SecurityLogExtractor", "etl.extract", "Bounded message queue; decode events")
-Component(transformer, "SessionWindowTransformer", "etl.transform", "Five-second windows and bounded summaries")
-Component(loader, "AnalysisJobLoader", "etl.load / JPA", "Saves pending jobs, evidence and initial history")
-Component(worker, "AnalysisWorker / AnalysisJobExecutionService", "worker", "Bounded dispatch; claim and commit results")
-Component(client, "JevClient", "client", "Submit minimized input and validate the reply")
+Container_Boundary(uba, "UBA Worker · 단일 Spring Boot 실행 앱") {
+  Boundary(etl, "단기 수집과 집계") {
+    Component(inbox, "WebSocket 수신 큐", "LokiTailClient · LokiMessageQueue", "메시지당 2 Mi 문자, 대기 메시지 8개")
+    Component(runner, "ETL 조율과 파싱", "SecurityEtlRunner · SecurityLogExtractor", "200ms 기본 주기, 유실 감지와 JSON 해석")
+    Component(window, "세션별 5초 집계", "SessionWindowTransformer · SessionActivityWindow", "인증 세션별 행동 요약과 현재 창의 중복 제거")
+    Component(loader, "단기 작업 저장", "AnalysisJobLoader", "작업·입력 참조·최초 이력을 같이 저장")
+  }
+  Component(daily, "일일 작업 생성", "DailyReviewScheduler · DailyReviewJobLoader", "전일 KST 단기 스냅샷으로 최대 24세션 요약")
+  Component(worker, "분석 작업 실행", "AnalysisWorker", "외부 판정 호출, 커밋 후 운영·탐지 기록")
+  Component(state, "상태 전환", "AnalysisJobExecutionService", "선점·완료·실패를 별도 짧은 트랜잭션으로 처리")
+  Component(client, "판정 API 연결", "JevClient", "단기 L2 또는 일일 질문 생성, 응답 검증")
 }
-Rel(extractor, loki, "Subscribes to security logs", "WebSocket /tail")
-Rel(runner, extractor, "Drains messages and extracts security events")
-Rel(runner, transformer, "Updates windows and obtains summaries")
-Rel(runner, loader, "Loads closed session summaries")
-Rel(loader, db, "Commits job, input references and history", "JPA")
-Rel(worker, db, "Claims and completes jobs with an attempt guard", "JPA / short transactions")
-Rel(worker, client, "Sends the sealed model payload")
-Rel(client, llm, "Requests a verdict", "HTTPS / outside DB transaction")
+
+Rel_D(loki, inbox, "구독 결과 전달", "WebSocket")
+Rel_D(inbox, runner, "버퍼에서 메시지 회수")
+Rel_D(runner, window, "이벤트를 집계하고 마감된 창 반환")
+Rel_D(runner, loader, "마감된 요약 저장")
+Rel_D(loader, db, "SHORT_WINDOW 등록")
+Rel_D(daily, db, "단기 스냅샷을 읽어 DAILY_REVIEW 등록")
+Rel_D(worker, state, "작업 선점과 결과 반영 요청")
+Rel_D(state, db, "현재 상태와 전환 이력 기록")
+Rel_R(worker, client, "집계 입력 전달")
+Rel_D(client, jev, "판정 요청", "HTTPS · DB 트랜잭션 밖")
+Rel_R(worker, alloy, "커밋 후 운영·탐지 로그 제공", "파일")
 @enduml

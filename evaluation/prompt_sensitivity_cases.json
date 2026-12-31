@@ -1,0 +1,242 @@
+[
+  {
+    "caseId": "S1",
+    "expected": "suspicious",
+    "provenance": "reconstructed_log_volume_only",
+    "payloadSha256": "aac9d892cd5fa8c3f66dc4b52400cf213c7c30f32755602ad79995bb3ef14153",
+    "modelPayload": {
+      "evaluationType": "SHORT_WINDOW",
+      "windowSeconds": 5,
+      "sessions": [
+        {
+          "ref": "C1",
+          "role": "CUSTOMER",
+          "requestCount": 89,
+          "metricsTruncated": false,
+          "notFoundCount": 0,
+          "protectedDataAccessRequestCount": 0,
+          "protectedDataAccessSuccessCount": 0,
+          "distinctResourceCount": 1,
+          "detailRequestCount": 89,
+          "detailSuccessCount": 89,
+          "detailNotFoundCount": 0,
+          "detailDistinctResourceCount": 1,
+          "protectedDistinctResourceCount": 0,
+          "precedingLoginFailureCount": null,
+          "distinctForwardedClaimCount": null,
+          "distinctObservedPeerCount": null
+        }
+      ]
+    }
+  },
+  {
+    "caseId": "S2",
+    "expected": "suspicious",
+    "provenance": "reconstructed_log_404",
+    "payloadSha256": "efbae9525aa8b842d8282b41e1ef0a8612beb0c9bd363c8e90fdd086020b6868",
+    "modelPayload": {
+      "evaluationType": "SHORT_WINDOW",
+      "windowSeconds": 5,
+      "sessions": [
+        {
+          "ref": "C1",
+          "role": "CUSTOMER",
+          "requestCount": 88,
+          "metricsTruncated": false,
+          "notFoundCount": 88,
+          "protectedDataAccessRequestCount": 0,
+          "protectedDataAccessSuccessCount": 0,
+          "distinctResourceCount": 88,
+          "detailRequestCount": 88,
+          "detailSuccessCount": 0,
+          "detailNotFoundCount": 88,
+          "detailDistinctResourceCount": 88,
+          "protectedDistinctResourceCount": 0,
+          "precedingLoginFailureCount": null,
+          "distinctForwardedClaimCount": null,
+          "distinctObservedPeerCount": 1
+        }
+      ]
+    }
+  },
+  {
+    "caseId": "S3",
+    "expected": "suspicious",
+    "provenance": "reconstructed_log_protected",
+    "payloadSha256": "992fd311bdd1a5c574fe9ddb29741b4857ff5b3aa1d4d6c7c0e59d49c9ceec69",
+    "modelPayload": {
+      "evaluationType": "SHORT_WINDOW",
+      "windowSeconds": 5,
+      "sessions": [
+        {
+          "ref": "A1",
+          "role": "ADMIN",
+          "requestCount": 87,
+          "metricsTruncated": false,
+          "notFoundCount": 0,
+          "protectedDataAccessRequestCount": 87,
+          "protectedDataAccessSuccessCount": 87,
+          "distinctResourceCount": 87,
+          "detailRequestCount": 0,
+          "detailSuccessCount": 0,
+          "detailNotFoundCount": 0,
+          "detailDistinctResourceCount": 0,
+          "protectedDistinctResourceCount": 87,
+          "precedingLoginFailureCount": null,
+          "distinctForwardedClaimCount": null,
+          "distinctObservedPeerCount": null
+        }
+      ]
+    }
+  },
+  {
+    "caseId": "S4",
+    "expected": "suspicious",
+    "provenance": "constructed_forwarded_claim_fixture",
+    "payloadSha256": "bf1bdfd039b5fcb89c3ba1ac0af1f9be8ae40a9051bc37a39684ba60fb24cc60",
+    "modelPayload": {
+      "evaluationType": "SHORT_WINDOW",
+      "windowSeconds": 5,
+      "sessions": [
+        {
+          "ref": "C1",
+          "role": "CUSTOMER",
+          "requestCount": 20,
+          "metricsTruncated": false,
+          "notFoundCount": 0,
+          "protectedDataAccessRequestCount": 0,
+          "protectedDataAccessSuccessCount": 0,
+          "distinctResourceCount": 1,
+          "detailRequestCount": 20,
+          "detailSuccessCount": 20,
+          "detailNotFoundCount": 0,
+          "detailDistinctResourceCount": 1,
+          "protectedDistinctResourceCount": 0,
+          "precedingLoginFailureCount": null,
+          "distinctForwardedClaimCount": 20,
+          "distinctObservedPeerCount": null
+        }
+      ]
+    }
+  },
+  {
+    "caseId": "N1",
+    "expected": "normal",
+    "provenance": "reconstructed_log",
+    "payloadSha256": "4e62a3d026ec0c9dcaeb075fe49e692ef8ba3d0b46a33ac29dcf59d81160231a",
+    "modelPayload": {
+      "evaluationType": "SHORT_WINDOW",
+      "windowSeconds": 5,
+      "sessions": [
+        {
+          "ref": "C1",
+          "role": "CUSTOMER",
+          "requestCount": 2,
+          "metricsTruncated": false,
+          "notFoundCount": 0,
+          "protectedDataAccessRequestCount": 0,
+          "protectedDataAccessSuccessCount": 0,
+          "distinctResourceCount": 1,
+          "detailRequestCount": 1,
+          "detailSuccessCount": 1,
+          "detailNotFoundCount": 0,
+          "detailDistinctResourceCount": 1,
+          "protectedDistinctResourceCount": 0,
+          "precedingLoginFailureCount": null,
+          "distinctForwardedClaimCount": null,
+          "distinctObservedPeerCount": null
+        }
+      ]
+    }
+  },
+  {
+    "caseId": "N2",
+    "expected": "normal",
+    "provenance": "reconstructed_log",
+    "payloadSha256": "e5ac5c1c2c649f0cbbfe0206c8069249e0cd4615af32b8cf2a8f25b97ecea543",
+    "modelPayload": {
+      "evaluationType": "SHORT_WINDOW",
+      "windowSeconds": 5,
+      "sessions": [
+        {
+          "ref": "C1",
+          "role": "CUSTOMER",
+          "requestCount": 3,
+          "metricsTruncated": false,
+          "notFoundCount": 1,
+          "protectedDataAccessRequestCount": 0,
+          "protectedDataAccessSuccessCount": 0,
+          "distinctResourceCount": 2,
+          "detailRequestCount": 2,
+          "detailSuccessCount": 1,
+          "detailNotFoundCount": 1,
+          "detailDistinctResourceCount": 2,
+          "protectedDistinctResourceCount": 0,
+          "precedingLoginFailureCount": null,
+          "distinctForwardedClaimCount": null,
+          "distinctObservedPeerCount": null
+        }
+      ]
+    }
+  },
+  {
+    "caseId": "N3",
+    "expected": "normal",
+    "provenance": "reconstructed_log",
+    "payloadSha256": "4cb6578f623223012c72336bc3c203a8d7d9aa3ddf742ef973cb4187844ed7db",
+    "modelPayload": {
+      "evaluationType": "SHORT_WINDOW",
+      "windowSeconds": 5,
+      "sessions": [
+        {
+          "ref": "A1",
+          "role": "ADMIN",
+          "requestCount": 1,
+          "metricsTruncated": false,
+          "notFoundCount": 0,
+          "protectedDataAccessRequestCount": 1,
+          "protectedDataAccessSuccessCount": 1,
+          "distinctResourceCount": 1,
+          "detailRequestCount": 0,
+          "detailSuccessCount": 0,
+          "detailNotFoundCount": 0,
+          "detailDistinctResourceCount": 0,
+          "protectedDistinctResourceCount": 1,
+          "precedingLoginFailureCount": null,
+          "distinctForwardedClaimCount": null,
+          "distinctObservedPeerCount": null
+        }
+      ]
+    }
+  },
+  {
+    "caseId": "N4",
+    "expected": "normal",
+    "provenance": "reconstructed_log",
+    "payloadSha256": "b0bd063715cc9640f949839a0c993dd132a481d31161ad0d6fd3660dd0a61a9e",
+    "modelPayload": {
+      "evaluationType": "SHORT_WINDOW",
+      "windowSeconds": 5,
+      "sessions": [
+        {
+          "ref": "C1",
+          "role": "CUSTOMER",
+          "requestCount": 1,
+          "metricsTruncated": false,
+          "notFoundCount": 0,
+          "protectedDataAccessRequestCount": 0,
+          "protectedDataAccessSuccessCount": 0,
+          "distinctResourceCount": 0,
+          "detailRequestCount": 0,
+          "detailSuccessCount": 0,
+          "detailNotFoundCount": 0,
+          "detailDistinctResourceCount": 0,
+          "protectedDistinctResourceCount": 0,
+          "precedingLoginFailureCount": null,
+          "distinctForwardedClaimCount": null,
+          "distinctObservedPeerCount": null
+        }
+      ]
+    }
+  }
+]
