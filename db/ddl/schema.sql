@@ -52,4 +52,8 @@ CREATE INDEX ix_analysis_jobs_expired_lease
 CREATE INDEX ix_analysis_job_history_job_time
     ON public.analysis_job_history (job_id, created_at, history_id);
 
+CREATE UNIQUE INDEX IF NOT EXISTS uq_analysis_jobs_daily_date
+    ON public.analysis_jobs ((input_snapshot ->> 'observationDate'))
+    WHERE input_snapshot ->> 'jobKind' = 'DAILY_REVIEW';
+
 COMMIT;

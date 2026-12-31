@@ -40,12 +40,14 @@ public class AnalysisJobExecutionService {
             return Optional.empty();
         }
 
-        return jobs.lockReadyShortWindow().map(job -> {
+        return jobs.lockReady().map(job -> {
             Instant now = Instant.now();
             job.claim(now, now.plusSeconds(LEASE_SECONDS));
             append(job, "CLAIMED", null, null, now);
+            var snapshot = job.getInputSnapshot();
             return new Claim(job.getJobId(), job.getAttemptCount(),
-                    job.getInputSnapshot().path("modelPayload"));
+                    snapshot.path("jobKind").asText(), snapshot.path("modelPayload"),
+                    snapshot.path("localReferences"));
         });
     }
 
@@ -71,7 +73,8 @@ public class AnalysisJobExecutionService {
     }
 
     private void failOrRetry(AnalysisJob job, String code, boolean retryable, Instant now) {
-        if (retryable && job.getAttemptCount() < MAX_ATTEMPTS) {
+        if (retryable && job.getAttemptCount() < MAX_ATTEMPTS
+                && !"DAILY_REVIEW".equals(job.getInputSnapshot().path("jobKind").asText())) {
             job.retryAt(now.plusSeconds(5L * job.getAttemptCount()), now);
             append(job, "RETRY_SCHEDULED", code, null, now);
         } else {
@@ -95,9 +98,11 @@ public class AnalysisJobExecutionService {
             state.put("model", result.model());
             state.put("confidence", result.confidence());
             state.put("inputTokens", result.inputTokens());
+            state.set("sessionVerdicts", mapper.valueToTree(result.sessionVerdicts()));
         }
         history.save(new AnalysisJobHistory(job.getJobId(), type, 1, state, now, "uba-worker", reason));
     }
 
-    public record Claim(UUID jobId, int attempt, JsonNode modelPayload) {}
+    public record Claim(UUID jobId, int attempt, String jobKind, JsonNode modelPayload,
+                        JsonNode localReferences) {}
 }

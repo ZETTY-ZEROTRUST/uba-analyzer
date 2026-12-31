@@ -3,6 +3,7 @@ package com.zeti.uba.client;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -13,6 +14,8 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -31,6 +34,7 @@ public class JevClient {
     private final ObjectMapper mapper;
     private final String apiKey;
     private final String model;
+    private final ObjectNode shortQuestion;
 
     public JevClient(ObjectMapper mapper, @Value("${uba.jev.api-key}") String apiKey,
                      @Value("${uba.jev.model}") String model) {
@@ -40,47 +44,57 @@ public class JevClient {
         this.mapper = mapper;
         this.apiKey = apiKey;
         this.model = model;
+        try (var stream = JevClient.class.getResourceAsStream("/jev-short-question.json")) {
+            if (stream == null) {
+                throw new IllegalStateException("Missing Jev short-window question");
+            }
+            JsonNode question = mapper.readTree(stream);
+            if (!(question instanceof ObjectNode objectQuestion)) {
+                throw new IllegalStateException("Invalid Jev short-window question");
+            }
+            this.shortQuestion = objectQuestion;
+        } catch (IOException failure) {
+            throw new IllegalStateException("Cannot read Jev short-window question", failure);
+        }
     }
 
     public Result assess(JsonNode state) throws InterruptedException {
-        if (!state.isObject() || !state.path("sessions").isArray()
-                || state.path("sessions").size() != 1) {
-            throw new Failure("INVALID_SHORT_WINDOW_INPUT", false);
+        if (!state.isObject() || !state.path("sessions").isArray()) {
+            throw new Failure("INVALID_MODEL_INPUT", false);
+        }
+        boolean daily = "DAILY_REVIEW".equals(state.path("evaluationType").asText());
+        var sessions = state.path("sessions");
+        if (sessions.isEmpty() || (!daily && sessions.size() != 1) || sessions.size() > 24) {
+            throw new Failure("INVALID_MODEL_INPUT", false);
         }
 
         var body = mapper.createObjectNode();
         body.put("model", model);
         body.set("state", state);
-        var question = body.putObject("questions").putObject("verdict");
-        question.put("type", "choice");
-        question.put("instructions", """
-                Assess the observed behavior of the single authenticated session in this short window.
-                Use only the supplied role, counts, and distinct-resource observations.
-                Consider whether the indicators reinforce one another, such as repeated 404 responses
-                across several resources or concentrated protected-data requests across several resources.
-                An HTTP 404 does not establish ownership. An HTTP 2xx indicates a successful server
-                response and does not establish disclosure. Role, request volume, or successful
-                responses alone do not establish suspicious behavior.
-                If a signal is absent from the input, treat it as unknown. Do not infer login
-                failures, IP changes, request order, or earlier activity from these aggregates.
-                If the observed behavior could reasonably be either routine or suspicious,
-                choose INSUFFICIENT_EVIDENCE.
-                """);
-        var criteria = question.putObject("criteria");
-        criteria.put("CONSISTENT_WITH_NORMAL", """
-                The observed combination of role, request outcomes, and resource counts is
-                consistent with routine use. Select this only when the observations support
-                that interpretation, rather than simply lacking a suspicious indicator.
-                """);
-        criteria.put("SUSPICIOUS", """
-                A concrete pattern supported by the supplied observations warrants human security
-                review, such as repeated failed requests across several resources or concentrated
-                protected-data access accompanied by additional concerning evidence.
-                """);
-        criteria.put("INSUFFICIENT_EVIDENCE", """
-                The window is too sparse or ambiguous, or lacks the context needed to distinguish
-                routine use from behavior that warrants security review.
-                """);
+        var questions = body.putObject("questions");
+        var refs = new LinkedHashMap<String, String>();
+        for (JsonNode session : sessions) {
+            String ref = session.path("ref").asText();
+            String role = session.path("role").asText();
+            if (!ref.matches("[ACS][1-9][0-9]?")) {
+                throw new Failure("INVALID_SESSION_REF", false);
+            }
+            String signal = switch (role) {
+                case "ADMIN" -> "protected_access";
+                case "CUSTOMER" -> "repeated_denials";
+                default -> "observed_access";
+            };
+            String questionId = daily ? signal + "_" + ref : "verdict";
+            if (refs.putIfAbsent(questionId, ref) != null) {
+                throw new Failure("DUPLICATE_SESSION_REF", false);
+            }
+            var question = questions.putObject(questionId);
+            if (daily) {
+                setDailyQuestion(question, ref, signal);
+            } else {
+                setShortQuestion(question);
+            }
+        }
 
         var request = HttpRequest.newBuilder(ENDPOINT)
                 .timeout(Duration.ofSeconds(TIMEOUT_SECONDS))
@@ -113,24 +127,70 @@ public class JevClient {
             if (root == null) {
                 throw new Failure("JEV_INVALID_RESPONSE", false);
             }
-            JsonNode answer = root.path("answers").path("verdict");
-            String verdict = answer.path("choice").asText();
             String actualModel = root.path("model").asText();
-            JsonNode confidence = answer.path("confidence");
-            if (!"choice".equals(answer.path("type").asText()) || !VERDICTS.contains(verdict)
-                    || actualModel.isBlank() || !confidence.isNumber()
-                    || !Double.isFinite(confidence.doubleValue())
-                    || confidence.doubleValue() < 0 || confidence.doubleValue() > 1) {
+            JsonNode answers = root.path("answers");
+            if (actualModel.isBlank() || !answers.isObject() || answers.size() != refs.size()) {
                 throw new Failure("JEV_INVALID_RESPONSE", false);
             }
+            Map<String, SessionVerdict> decisions = new LinkedHashMap<>();
+            for (var question : refs.entrySet()) {
+                JsonNode answer = answers.path(question.getKey());
+                String verdict = answer.path("choice").asText();
+                JsonNode confidence = answer.path("confidence");
+                if (!"choice".equals(answer.path("type").asText()) || !VERDICTS.contains(verdict)
+                        || !confidence.isNumber() || !Double.isFinite(confidence.doubleValue())
+                        || confidence.doubleValue() < 0 || confidence.doubleValue() > 1) {
+                    throw new Failure("JEV_INVALID_RESPONSE", false);
+                }
+                decisions.put(question.getValue(), new SessionVerdict(
+                        question.getKey(), verdict, confidence.doubleValue()));
+            }
+            JsonNode coverage = state.path("coverage");
+            boolean limited = daily && coverage.path("eligibleObservedSessions").asLong()
+                    > coverage.path("includedSessions").asLong();
+            String verdict = summarize(decisions, limited);
+            Double confidence = daily ? null : decisions.values().iterator().next().confidence();
             Integer tokens = root.path("usage").path("input_tokens").isIntegralNumber()
                     && root.path("usage").path("input_tokens").canConvertToInt()
                     && root.path("usage").path("input_tokens").intValue() >= 0
                     ? root.path("usage").path("input_tokens").intValue() : null;
-            return new Result(verdict, actualModel, confidence.doubleValue(), tokens);
+            return new Result(verdict, actualModel, confidence, tokens, Map.copyOf(decisions));
         } catch (JsonProcessingException failure) {
             throw new Failure("JEV_INVALID_JSON", false);
         }
+    }
+
+    static String summarize(Map<String, SessionVerdict> decisions, boolean limited) {
+        if (decisions.values().stream().anyMatch(value -> "SUSPICIOUS".equals(value.verdict()))) {
+            return "SUSPICIOUS";
+        }
+        return limited || decisions.values().stream()
+                .anyMatch(value -> "INSUFFICIENT_EVIDENCE".equals(value.verdict()))
+                ? "INSUFFICIENT_EVIDENCE" : "CONSISTENT_WITH_NORMAL";
+    }
+
+    private static void setDailyQuestion(com.fasterxml.jackson.databind.node.ObjectNode question,
+                                         String ref, String signal) {
+        question.put("type", "choice");
+        question.put("instructions", """
+                Evaluate only session %s in the supplied daily state. Repeated high-volume
+                windows, repeated loan-detail 404 responses, and repeated ADMIN protected-detail
+                reads can each warrant human security review. A high request count is itself a
+                review signal, even if all responses were 2xx or only one resource was visited.
+                A changed client-supplied forwarded claim is a header-manipulation signal, not
+                proof that the actual source IP changed. Distinct observed peers may indicate
+                a source change only when the network path preserves those addresses.
+                Do not infer ownership, exfiltration, or compromise. Missing and partial
+                observations are unknown, not zero.
+                """.formatted(ref));
+        var criteria = question.putObject("criteria");
+        criteria.put("CONSISTENT_WITH_NORMAL", "The supplied observations support routine use.");
+        criteria.put("SUSPICIOUS", "The supplied concentration or recurrence warrants human security review.");
+        criteria.put("INSUFFICIENT_EVIDENCE", "The supplied observations cannot support either interpretation.");
+    }
+
+    private void setShortQuestion(ObjectNode question) {
+        question.setAll(shortQuestion.deepCopy());
     }
 
     @jakarta.annotation.PreDestroy
@@ -138,7 +198,10 @@ public class JevClient {
         http.shutdownNow();
     }
 
-    public record Result(String verdict, String model, double confidence, Integer inputTokens) {}
+    public record SessionVerdict(String questionId, String verdict, double confidence) {}
+
+    public record Result(String verdict, String model, Double confidence, Integer inputTokens,
+                         Map<String, SessionVerdict> sessionVerdicts) {}
 
     public static final class Failure extends RuntimeException {
         private final boolean retryable;

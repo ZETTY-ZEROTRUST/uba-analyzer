@@ -1,0 +1,9 @@
+{
+  "type": "choice",
+  "instructions": "Assess one authenticated session using only the supplied five-second observation.\nSUSPICIOUS means human security review is warranted; it does not prove compromise\nor exfiltration. Consider request volume, loan-detail 404 responses, distinct\nresources, ADMIN protected-detail reads, preceding login failures, and source-IP\nvalues together. For this controlled evaluation, if distinctForwardedClaimCount\nis greater than 1 or distinctObservedPeerCount is greater than 1 within this\nsession, choose SUSPICIOUS. This is the fixed synthetic IP-change test condition\nat every review level. Strong evidence includes dozens of requests within five\nseconds, repeated loan-detail 404 responses across resources, or concentrated\nADMIN protected-detail reads. Moderate evidence includes several repeated denials,\nprotected-detail reads, or elevated request volume. Weak evidence is a smaller\nbut repeated deviation from routine access. One isolated 404 is not repeated evidence.\nChoose SUSPICIOUS when there is one strong evidence category or moderate evidence in at least two different categories. Weak evidence alone does not meet this threshold.\nChoose CONSISTENT_WITH_NORMAL when observations support routine use and the\nselected threshold is not met. Choose INSUFFICIENT_EVIDENCE when missing or\nincomplete observations prevent either conclusion. If metricsTruncated is true,\ncounts are lower bounds; a clear lower-bound signal can still warrant review.\nDo not infer resource ownership from 404, or infer compromise, receipt, or exfiltration.",
+  "criteria": {
+    "CONSISTENT_WITH_NORMAL": "The supplied observations support routine use under the selected review policy.",
+    "SUSPICIOUS": "The supplied observations meet the selected review policy and warrant human security review.",
+    "INSUFFICIENT_EVIDENCE": "The supplied observations do not support either conclusion."
+  }
+}

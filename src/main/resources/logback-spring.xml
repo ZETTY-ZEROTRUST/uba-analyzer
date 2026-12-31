@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+    <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+    <include resource="org/springframework/boot/logging/logback/console-appender.xml"/>
+    <springProperty scope="context" name="DETECTION_FILE" source="uba.detection.file"
+                    defaultValue="logs/zetty-detection.log"/>
+    <springProperty scope="context" name="OPERATIONS_FILE" source="uba.operations.file"
+                    defaultValue="logs/zetty-operations.log"/>
+    <appender name="DETECTION" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${DETECTION_FILE}</file>
+        <encoder class="org.springframework.boot.logging.logback.StructuredLogEncoder">
+            <format>logstash</format>
+            <charset>UTF-8</charset>
+        </encoder>
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${DETECTION_FILE}.%d{yyyy-MM-dd}.%i.gz</fileNamePattern>
+            <maxHistory>7</maxHistory>
+            <maxFileSize>25MB</maxFileSize>
+            <totalSizeCap>250MB</totalSizeCap>
+        </rollingPolicy>
+    </appender>
+    <appender name="OPERATIONS" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${OPERATIONS_FILE}</file>
+        <encoder class="org.springframework.boot.logging.logback.StructuredLogEncoder">
+            <format>logstash</format>
+            <charset>UTF-8</charset>
+        </encoder>
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${OPERATIONS_FILE}.%d{yyyy-MM-dd}.%i.gz</fileNamePattern>
+            <maxHistory>7</maxHistory>
+            <maxFileSize>25MB</maxFileSize>
+            <totalSizeCap>250MB</totalSizeCap>
+        </rollingPolicy>
+    </appender>
+    <logger name="zetty.uba.detection" level="WARN" additivity="false">
+        <appender-ref ref="DETECTION"/>
+    </logger>
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+        <appender-ref ref="OPERATIONS"/>
+    </root>
+</configuration>

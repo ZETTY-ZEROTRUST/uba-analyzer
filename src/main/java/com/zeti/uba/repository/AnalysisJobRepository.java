@@ -15,20 +15,29 @@ public interface AnalysisJobRepository extends JpaRepository<AnalysisJob, UUID> 
     @Query(value = """
             SELECT * FROM public.analysis_jobs
             WHERE (status = 'PENDING' OR (status = 'RETRY_WAIT' AND retry_at <= CURRENT_TIMESTAMP))
-              AND input_snapshot ->> 'jobKind' = 'SHORT_WINDOW'
+              AND input_snapshot ->> 'jobKind' IN ('SHORT_WINDOW', 'DAILY_REVIEW')
             ORDER BY COALESCE(retry_at, created_at), job_id
             LIMIT 1 FOR UPDATE SKIP LOCKED
             """, nativeQuery = true)
-    Optional<AnalysisJob> lockReadyShortWindow();
+    Optional<AnalysisJob> lockReady();
 
     @Query(value = """
             SELECT * FROM public.analysis_jobs
             WHERE status = 'PROCESSING' AND lease_expires_at <= CURRENT_TIMESTAMP
-              AND input_snapshot ->> 'jobKind' = 'SHORT_WINDOW'
+              AND input_snapshot ->> 'jobKind' IN ('SHORT_WINDOW', 'DAILY_REVIEW')
             ORDER BY lease_expires_at, job_id
             LIMIT 1 FOR UPDATE SKIP LOCKED
             """, nativeQuery = true)
     Optional<AnalysisJob> lockExpired();
+
+    @Query(value = """
+            SELECT EXISTS (
+                SELECT 1 FROM public.analysis_jobs
+                WHERE input_snapshot ->> 'jobKind' = 'DAILY_REVIEW'
+                  AND input_snapshot ->> 'observationDate' = :date
+            )
+            """, nativeQuery = true)
+    boolean existsDailyReview(@Param("date") String date);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select job from AnalysisJob job where job.jobId = :id")
