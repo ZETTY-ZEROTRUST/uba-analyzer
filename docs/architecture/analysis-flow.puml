@@ -1,0 +1,38 @@
+@startuml
+skinparam defaultFontName Malgun Gothic
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam ArrowColor #1168BD
+skinparam sequenceParticipantBackgroundColor #E1EEFF
+skinparam sequenceParticipantBorderColor #4995FF
+title UBA · 작업 선점부터 Grafana 알림까지
+autonumber
+participant "UBA AnalysisWorker" as worker
+participant "AnalysisJobExecutionService" as state
+database "UBA PostgreSQL" as db
+participant "TypeSafe Jev" as jev
+participant "탐지 로그 파일" as file
+participant "Alloy" as alloy
+database "Loki" as loki
+participant "Grafana Alerting" as grafana
+
+worker -> state : claim()
+state -> db : 작업 잠금 · 시도 번호 증가\nPROCESSING 상태와 CLAIMED 이력 커밋
+state --> worker : Claim
+worker -> jev : 모델 집계와 판정 질문만 전송
+alt 판정 응답 검증 성공
+  jev --> worker : 판정 결과
+  worker -> state : complete(claim, result)
+  state -> db : 현재 상태·시도·유효 선점 확인\nCOMPLETED 판정과 이력 커밋
+  state --> worker : 반영 성공 여부
+  opt 성공적으로 커밋된 SUSPICIOUS 세션
+    worker -> file : ANOMALY_DETECTED WARN 기록
+    alloy -> file : 탐지 로그 읽기
+    alloy -> loki : 탐지 로그 적재
+    grafana -> loki : 경보 규칙의 LogQL 조회
+  end
+else 호출 또는 응답 검증 실패
+  worker -> state : fail(claim, code, retryable)
+  state -> db : 유효 시도면 RETRY_WAIT 또는 FAILED 기록
+end
+@enduml

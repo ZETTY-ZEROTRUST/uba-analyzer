@@ -1,36 +1,36 @@
 @startuml
 !pragma layout smetana
 !include <C4/C4_Container>
-title C2 - UBA Analyzer / Target Containers
-skinparam backgroundColor #FFFFFF
+skinparam defaultFontName Malgun Gothic
+skinparam backgroundColor white
 skinparam shadowing false
-skinparam defaultFontName Arial
-skinparam ArrowColor #666666
-UpdateElementStyle("person", $bgColor="#08427B", $fontColor="#FFFFFF")
-UpdateElementStyle("system", $bgColor="#1168BD", $fontColor="#FFFFFF")
-UpdateElementStyle("container", $bgColor="#1168BD", $fontColor="#FFFFFF")
-UpdateElementStyle("container_db", $bgColor="#1168BD", $fontColor="#FFFFFF")
-UpdateElementStyle("component", $bgColor="#1168BD", $fontColor="#FFFFFF")
+title C2 · UBA 실행과 로그·DB 경계
+LAYOUT_TOP_DOWN()
+UpdateElementStyle("external_container", $bgColor="#576574", $fontColor="#FFFFFF")
+UpdateElementStyle("external_system", $bgColor="#576574", $fontColor="#FFFFFF")
 
-Person(operator, "Security reviewer", "Reviews findings")
-Container_Ext(backend, "Backend", "Spring Boot", "INFO authentication and data-access logs")
-Container_Ext(nginx, "Nginx", "Reverse proxy", "Access logs linked by request_id")
-Container_Ext(alloy, "Alloy", "Log collector", "Reads source and detection log files")
-Container_Ext(loki, "Loki", "Log store", "security, access and detection streams")
-Container_Ext(grafana, "Grafana", "UI and Alerting", "Queries Loki; evaluates detection alerts")
-System_Ext(llm, "Cloud model API", "TypeSafe Jev")
-System_Boundary(uba, "UBA Analyzer") {
-Container(worker, "UBA Worker", "Java 21 / Spring Boot; non-web", "Extract, transform and load; asynchronous short-window analysis")
-ContainerDb(db, "UBA PostgreSQL", "PostgreSQL / JPA", "Jobs, inputs and history; manual SQL")
+Container_Ext(backend, "ZETTY Backend", "Spring Boot", "인가 결과와 요청 맥락을 보안 로그에 기록")
+Person(analyst, "보안 관제 담당자", "Nginx의 Grafana 경로로 접속")
+
+System_Boundary(monitoring, "모니터링 · zero-trust-architecture") {
+  Container(alloy, "Grafana Alloy", "파일 수집기", "Backend 보안 로그와 UBA 운영·탐지 로그 수집")
+  ContainerDb(loki, "Loki", "로그 저장소", "보안 로그 저장 및 실시간 tail")
+  Container(grafana, "Grafana", "Explore · Alerting", "로그 조회 및 의심 판정 경보")
 }
-Rel(alloy, backend, "Reads INFO activity file", "File")
-Rel(alloy, nginx, "Reads access file", "File")
-Rel(alloy, worker, "Reads WARN detection file", "File; planned")
-Rel(alloy, loki, "Pushes distinct log streams", "HTTP")
-Rel(worker, loki, "Subscribes to Backend security; Nginx planned", "WebSocket /tail")
-Rel(worker, db, "Creates, claims and completes jobs", "JPA")
-Rel(worker, llm, "Sends sealed features; receives verdict", "HTTPS; opt-in")
-Rel(grafana, loki, "Queries detection events and evaluates alerts", "HTTP")
-Rel(operator, grafana, "Reviews logs and alerts", "Browser")
 
+System_Boundary(uba, "ZETTY UBA Analyzer") {
+  Container(worker, "UBA Worker", "Java 21 · Spring Boot", "WebSocket 수집, 세션 집계, 저장 작업의 판정 처리")
+  ContainerDb(db, "UBA PostgreSQL", "zetty_uba", "분석 작업, 보안 이벤트 참조, 상태 이력")
+}
+
+System_Ext(jev, "TypeSafe Jev", "외부 행동 판정 API")
+
+Rel_D(backend, alloy, "보안 로그 제공", "파일")
+Rel_D(analyst, grafana, "로그·경보 조회", "개발 게이트웨이 /grafana/")
+Rel_D(alloy, loki, "로그 적재", "HTTP push")
+Rel_D(grafana, loki, "로그 조회와 경보 평가", "LogQL")
+Rel_R(loki, worker, "보안 로그 전달", "WebSocket /tail")
+Rel_L(worker, alloy, "운영·탐지 로그 제공", "파일")
+Rel_D(worker, db, "작업·입력·판정 이력 저장", "JPA / JDBC")
+Rel_R(worker, jev, "집계값 판정 요청", "HTTPS · 활성화 시")
 @enduml

@@ -1,0 +1,74 @@
+@startuml
+!pragma layout smetana
+skinparam defaultFontName Malgun Gothic
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam classBackgroundColor #F6FAFF
+skinparam classHeaderBackgroundColor #E1EEFF
+skinparam classBorderColor #4995FF
+skinparam classFontColor #18212B
+skinparam ArrowColor #455F78
+skinparam packageBorderColor #A7BED5
+hide circle
+hide empty members
+title C4 · 판정 작업의 선점·호출·저장 코드
+
+package "worker · 실행과 트랜잭션" {
+  class "AnalysisWorker" as JobWorker {
+    ~ start()
+    - runOnce()
+    ~ stop()
+  }
+  class "AnalysisJobExecutionService" as Execution {
+    + claim() : Optional<Claim>
+    + complete(claim, result) : boolean
+    + fail(claim, code, retryable)
+  }
+  class "AnalysisJobExecutionService.Claim" as JobClaim <<record>> {
+    jobId · attempt · jobKind
+    modelPayload · localReferences
+  }
+}
+
+package "client · 외부 판정" {
+  class "JevClient" as Jev {
+    + assess(state) : Result
+  }
+}
+
+package "repository · DB 접근" {
+  interface "AnalysisJobRepository" as Jobs {
+    + lockReady()
+    + lockExpired()
+    + lockById(id)
+  }
+  interface "AnalysisJobHistoryRepository" as Histories
+}
+
+package "model.entity · 상태와 이력" {
+  class "AnalysisJob" as Job {
+    + claim(now, leaseUntil)
+    + isCurrentAttempt(attempt, now)
+    + complete(result, now)
+    + retryAt(nextAttempt, now)
+    + fail(now)
+  }
+  class "AnalysisJobHistory" as History
+}
+
+JobWorker -down-> Execution : 선점과 결과 저장 요청
+Execution -right-> JobClaim : 선점 정보와 입력 반환
+JobWorker -right-> Jev : claim.modelPayload()만 전달\n선점 트랜잭션 종료 후 호출
+Execution -down-> Jobs : 행 잠금과 상태 읽기
+Execution -down-> Histories : 상태 변경 이력 추가
+Execution ..> Job : 시도 번호와 선점 기한 검증
+Jobs ..> Job : 작업 엔티티
+Histories ..> History : 이력 엔티티
+
+note top of JobWorker
+  complete()가 성공한 뒤 운영 INFO를 남긴다.
+  SUSPICIOUS 세션에는 localReferences를
+  연결한 탐지 WARN을 별도로 기록한다.
+end note
+@enduml

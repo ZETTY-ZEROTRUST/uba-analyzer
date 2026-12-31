@@ -1,7 +1,8 @@
 @startuml
+!pragma layout smetana
 hide circle
 hide methods
-skinparam defaultFontName Arial
+skinparam defaultFontName Malgun Gothic
 skinparam defaultFontSize 14
 skinparam classAttributeIconSize 0
 skinparam backgroundColor white
@@ -20,7 +21,7 @@ skinparam titleFontColor #102F50
 skinparam titleFontSize 22
 skinparam padding 6
 skinparam roundCorner 0
-title 02   ·   ZETTY UBA PostgreSQL   /   Asynchronous Analysis Worker
+title ZETTY UBA PostgreSQL · 분석 작업 물리 ERD
 entity "[C] analysis_jobs" as jobs {
   * job_id : uuid <<PK>>
   --
@@ -53,11 +54,11 @@ entity "[H] analysis_job_history" as history {
   created_by : varchar(100)
   change_reason : varchar(255)?
 }
-jobs ||--o{ inputs : evidence references
-jobs ||--|{ history : post-transition history
+jobs ||--o{ inputs : 보안 이벤트 참조
+jobs ||--|{ history : 상태 전환 이력
 legend bottom
-  ? Nullable
-  CURRENT input event_id is unique across jobs.
-  event_id identifies a Loki security event.
+  ? NULL 허용 · 이력 최소 1건은 애플리케이션 저장 규칙
+  event_id는 Loki 보안 이벤트를 가리키는 논리 식별자
+  CURRENT 이벤트와 일일 관측일에 부분 고유 인덱스 적용
 endlegend
 @enduml

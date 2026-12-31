@@ -1,23 +1,39 @@
-# Security log ETL and asynchronous analysis
+# 보안 로그 ETL과 비동기 분석
 
-## Extract
+![UBA Worker 컴포넌트](architecture/c3-worker-components.png)
 
-LokiTailClient subscribes to the Backend security stream using WebSocket /tail. LokiMessageQueue caps a message at 64 Ki characters and buffers up to 64 messages. SecurityLogExtractor decodes the Loki envelope and the JSON line inside each entry. It retains the occurrence time from the security event when available. The current pipeline does not backfill on startup or reconnect. Queue overflow, disconnects, dropped entries and parse errors can discard open windows. A separate Nginx subscription and request_id correlation are planned.
+## 수신과 5초 집계
 
-## Transform
+`LokiTailClient`는 `{service="zetty-backend",stream="security"}`를 WebSocket으로 구독한다. 연결 유지 확인 간격 기본값은 3초, ETL 큐 처리 주기 기본값은 200ms다. 로그는 연결 중 계속 수신한다. 5초는 세션 행동을 묶는 시간이다.
 
-SecurityEtlRunner drains the queue and passes authenticated HTTP_ACCESS events to SessionWindowTransformer. The first received event starts a fixed five-second window. Later events do not extend it. The default runner tick is 200 ms. There are at most 512 open windows, with at most 128 event IDs per window. Duplicate event IDs in one window do not increase counts. A window that exceeds its event limit or mixes roles or actor keys is discarded. Outputs are SessionWindowSummary objects containing role, counts, event references and local session identifiers. The current prototype groups requests only; pre-authentication context and scenario-specific aggregates remain planned.
+`LokiMessageQueue`는 WebSocket 메시지 한 개를 최대 2 Mi 문자, 대기 메시지를 최대 8개로 제한한다. 16 Mi 문자는 완성 메시지가 큐에 차 있을 때의 문자 수 상한이다. 문자열 조각과 JSON 파싱, 집계 창을 포함한 JVM 힙은 이보다 별도로 계산해야 한다.
 
-## Load and execute
+인증된 세션의 첫 `HTTP_ACCESS` 수신 시각이 집계 창의 시작이다. 추가 요청이 창을 연장하지 않는다. 열린 창은 최대 512개이며, 창당 이벤트 ID는 128개까지 센다. 같은 ID는 한 창에서 한 번만 세고 한도를 넘기면 `metricsTruncated`로 표시한다. 동일 창에서 역할이나 주체가 섞이면 창을 폐기한다. `LOGIN` 사건은 가명 로그인 키를 통해 최근 인증 실패를 성공 세션과 연계할 수 있다. 요청량은 `HTTP_ACCESS`만 센다.
 
-AnalysisJobLoader creates one PENDING row and commits it with input references and initial history. input_snapshot keeps the model payload and local reference mappings. A database unique index protects CURRENT event ownership. There is no mixed-window reaggregation or retry on a failed load.
+Loki 메시지 유실·파싱 오류는 열린 집계 창을 폐기할 수 있다. 재접속 이후 새 이벤트부터 이어서 수신한다. 과거 구간 자동 복구와 별도 Nginx 스트림 조인은 적용 범위 밖이다. 주소 관측값은 Backend 보안 로그에서 읽는다.
 
-AnalysisWorker defaults to three threads when enabled. Each thread claims a short-window job with FOR UPDATE SKIP LOCKED in a short transaction, then calls TypeSafe Jev outside that transaction. Completion checks attempt_count and lease expiry. The model request contains only modelPayload. Valid answers are CONSISTENT_WITH_NORMAL, SUSPICIOUS and INSUFFICIENT_EVIDENCE. Transient failures can retry up to twice. A provider timeout can still result in a duplicate external call. Jev is disabled by default; enable it with UBA_JEV_ENABLED and provide TYPESAFE_API_KEY in the environment.
+## 작업 등록과 선점
 
-## Planned daily analysis and alerting
+단기 작업의 `PENDING` 행, 사용한 이벤트 참조, `CREATED` 이력은 한 트랜잭션에서 저장한다. 저장 실패 시 해당 창은 폐기된다. 같은 CURRENT 이벤트는 분석 DB의 부분 고유 인덱스로 중복 등록을 막는다. 섞여 들어온 중복 창의 일부 이벤트만 골라 다시 집계하는 기능은 현재 범위 밖이다.
 
-Create one daily job per KST observation date from completed ETL input snapshots, independent of the short-window verdict. Use only one reading of each source job, distinguish daily from short-window work, and guard per-date registration. The daily model payload should summarize the four scenarios without externalizing raw identifiers. Preserve links to source jobs for review. Daily job creation and execution are not implemented.
+판정 Worker는 활성화된 경우 실행 가능한 `PENDING` 또는 재시도 시각이 도달한 `RETRY_WAIT` 작업을 `FOR UPDATE SKIP LOCKED`로 선점한다. `PROCESSING`, 증가한 시도 번호, 45초 선점 기한과 이력을 커밋한 뒤 Jev에 요청한다. 요청 타임아웃 설정은 15초다. 판정 또는 실패를 기록할 때 작업 상태, 시도 번호, 미만료 선점을 다시 확인한다. 만료된 선점은 다음 실행 때 회수한다.
 
-After a suspicious verdict is committed, the target pipeline emits a structured WARN event for Alloy, Loki and Grafana. Current Worker logs a committed verdict at INFO; detection file delivery and alert evaluation are planned. Publication after commit has a crash gap. No Backend enforcement is in scope for this milestone.
+| 분기 | 처리 |
+| --- | --- |
+| 판정 수신 및 검증 성공 | `COMPLETED`와 상태 이력을 커밋한다. |
+| 단기 작업의 재시도 가능 실패 | 최초 호출 포함 최대 3회. 다음 호출을 5초 또는 10초 후로 예약한다. |
+| 일일 작업 실패, 재시도 한도 소진 또는 복구 불가 오류 | `FAILED`로 마감한다. 일일 작업은 선점 만료 시에도 자동 재시도하지 않는다. |
 
-Measure ingest and decision latency, queue wait, model calls, token usage, missed coverage and detection quality separately. Do not infer end-to-end behavior from compilation.
+재시도에는 같은 저장 입력을 사용한다. 응답 타임아웃이 공급자의 호출 취소를 보장하지 않으므로 추가 호출과 비용이 발생할 수 있다. 앱의 기본 판정 스레드는 3개이고 개발 Compose 기본은 1개다.
+
+## 일일 검토와 결과 전달
+
+`UBA_DAILY_ENABLED`를 켜면 기본 매일 00:10 KST에 전날 시작한 단기 창을 읽는다. 단기 판정 결과나 완료 여부와 관계없이 저장된 단기 스냅샷이 입력이다. 관측일 중복을 막고, 거부·보호정보 접근·요청 수 기준으로 최대 24개 관측 세션을 고른다. 입력에는 대상 세션 수와 포함 세션 수를 함께 기록한다.
+
+반복 404·보호정보 조회뿐 아니라 기록된 선행 로그인 실패와 5초 창 안의 주소 다양성도 부분 관측으로 집계한다. 창별 고유 대상 수는 각 창에서 관측한 최대치를 사용한다. 여러 창의 고유 대상 수를 더해 일일 고유 대상 수로 해석하지 않는다.
+
+Jev는 단기 L2 질문 하나 또는 일일 세션별 질문을 받는다. 모델 요청에는 집계와 임시 별칭을 사용한다. 응답은 `SUSPICIOUS`, `CONSISTENT_WITH_NORMAL`, `INSUFFICIENT_EVIDENCE` 가운데 하나이며, 일일 작업에서는 세션별 결과도 완료 이력에 보관한다. 관측 세션이 선택 한도를 초과했고 의심 세션이 확인되지 않은 경우 일일 대표 결과는 근거 부족으로 기록한다.
+
+판정 저장이 성공한 후 각 의심 세션에 대해 `ANOMALY_DETECTED` WARN을 쓴다. Alloy가 탐지 파일을 Loki에 적재하면 Grafana가 이를 평가한다. 커밋과 파일 출력 사이의 프로세스 중단은 경보 누락을 일으킬 수 있다. 결과 처리는 관제 검토까지이며 Backend의 세션이나 업무 권한을 변경하지 않는다.
+
+[판정 시퀀스](architecture/analysis-flow.png) · [물리 ERD와 상태 모델](uba-database.md) · [프롬프트 평가 결과](prompt-sensitivity-evaluation.md)
