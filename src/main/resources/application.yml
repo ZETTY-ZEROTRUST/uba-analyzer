@@ -24,3 +24,10 @@ uba:
     api-key: ${TYPESAFE_API_KEY:}
     model: ${UBA_JEV_MODEL:jev-latest}
     parallelism: ${UBA_JEV_PARALLELISM:3}
+  daily:
+    enabled: ${UBA_DAILY_ENABLED:false}
+    cron: ${UBA_DAILY_CRON:0 10 0 * * *}
+  detection:
+    file: ${UBA_DETECTION_LOG_FILE:logs/zetty-detection.log}
+  operations:
+    file: ${UBA_OPERATIONS_LOG_FILE:logs/zetty-operations.log}
