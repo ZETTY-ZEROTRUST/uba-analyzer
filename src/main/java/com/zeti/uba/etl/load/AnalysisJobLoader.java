@@ -73,15 +73,41 @@ public class AnalysisJobLoader {
         session.put("ref", ref);
         session.put("role", summary.role());
         session.put("requestCount", summary.requestCount());
+        session.put("metricsTruncated", summary.metricsTruncated());
         session.put("notFoundCount", summary.notFoundCount());
         session.put("protectedDataAccessRequestCount", summary.protectedDataAccessRequestCount());
         session.put("protectedDataAccessSuccessCount", summary.protectedDataAccessSuccessCount());
         session.put("distinctResourceCount", summary.distinctResourceCount());
+        session.put("detailRequestCount", summary.detailRequestCount());
+        session.put("detailSuccessCount", summary.detailSuccessCount());
+        session.put("detailNotFoundCount", summary.detailNotFoundCount());
+        session.put("detailDistinctResourceCount", summary.detailDistinctResourceCount());
+        session.put("protectedDistinctResourceCount", summary.protectedDistinctResourceCount());
+        putNullable(session, "precedingLoginFailureCount", summary.precedingLoginFailureCount());
+        putNullable(session, "distinctForwardedClaimCount", summary.distinctForwardedClaimCount());
+        putNullable(session, "distinctObservedPeerCount", summary.distinctObservedPeerCount());
 
         ObjectNode reference = snapshot.putObject("localReferences").putObject(ref);
         reference.put("auditSessionKey", summary.auditSessionKey().toString());
         reference.put("actorKey", summary.actorKey());
+        reference.put("observedPeerIpFirst", summary.observedPeerIpFirst());
+        reference.put("observedPeerIpLast", summary.observedPeerIpLast());
+        reference.put("forwardedClaimFirst", summary.forwardedClaimFirst());
+        reference.put("forwardedClaimLast", summary.forwardedClaimLast());
+        if (summary.actorUserId() == null) {
+            reference.putNull("userId");
+        } else {
+            reference.put("userId", summary.actorUserId());
+        }
 
         return snapshot;
+    }
+
+    private static void putNullable(ObjectNode node, String key, Integer value) {
+        if (value == null) {
+            node.putNull(key);
+        } else {
+            node.put(key, value);
+        }
     }
 }
