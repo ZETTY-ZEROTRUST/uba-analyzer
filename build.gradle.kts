@@ -30,3 +30,7 @@ dependencies {
 tasks.withType<Test>().configureEach {
     useJUnitPlatform()
 }
+
+tasks.bootJar {
+    archiveFileName.set("zetty-uba.jar")
+}
